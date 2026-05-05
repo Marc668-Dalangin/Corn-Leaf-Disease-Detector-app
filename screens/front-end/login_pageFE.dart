@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-class LoginPageFE extends StatelessWidget {
+class LoginPageFE extends StatefulWidget {
   final TextEditingController emailController;
   final TextEditingController passwordController;
   final VoidCallback onLoginPressed;
@@ -15,11 +15,18 @@ class LoginPageFE extends StatelessWidget {
   });
 
   @override
+  State<LoginPageFE> createState() => _LoginPageFEState();
+}
+
+class _LoginPageFEState extends State<LoginPageFE> {
+  bool _obscurePassword = true;
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF3BA745), 
+        backgroundColor: const Color(0xFF3BA745),
         elevation: 0,
         centerTitle: true,
         title: const Text(
@@ -33,15 +40,15 @@ class LoginPageFE extends StatelessWidget {
       ),
       body: SingleChildScrollView(
         // THIS LINE REMOVES THE SCROLL STRETCHING EFFECT
-        physics: const ClampingScrollPhysics(), 
+        physics: const ClampingScrollPhysics(),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 35.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const SizedBox(height: 40),
-              
-              // Leaf Logo 
+
+              // Leaf Logo
               Container(
                 width: 130,
                 height: 130,
@@ -56,7 +63,7 @@ class LoginPageFE extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 25),
-              
+
               // Headings
               const Text(
                 "Welcome Back",
@@ -69,7 +76,7 @@ class LoginPageFE extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                "Loagin to Continue", 
+                "Loagin to Continue",
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
@@ -80,18 +87,30 @@ class LoginPageFE extends StatelessWidget {
 
               // Email Field
               _buildTextField(
-                controller: emailController,
+                controller: widget.emailController,
                 hintText: "Email",
                 icon: Icons.mail_outline,
+                obscureText: false,
               ),
               const SizedBox(height: 20),
 
               // Password Field
               _buildTextField(
-                controller: passwordController,
+                controller: widget.passwordController,
                 hintText: "Password",
                 icon: Icons.lock_outline,
-                isPassword: true,
+                obscureText: _obscurePassword,
+                suffixIcon: IconButton(
+                  onPressed: () {
+                    setState(() {
+                      _obscurePassword = !_obscurePassword;
+                    });
+                  },
+                  icon: Icon(
+                    _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
               ),
               const SizedBox(height: 35),
 
@@ -100,7 +119,7 @@ class LoginPageFE extends StatelessWidget {
                 width: double.infinity,
                 height: 55,
                 child: ElevatedButton(
-                  onPressed: onLoginPressed,
+                  onPressed: widget.onLoginPressed,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF3BA745),
                     shape: RoundedRectangleBorder(
@@ -166,7 +185,7 @@ class LoginPageFE extends StatelessWidget {
                     ),
                   ),
                   GestureDetector(
-                    onTap: onSignUpPressed,
+                    onTap: widget.onSignUpPressed,
                     child: const Text(
                       "Sign Up >",
                       style: TextStyle(
@@ -191,7 +210,8 @@ class LoginPageFE extends StatelessWidget {
     required TextEditingController controller,
     required String hintText,
     required IconData icon,
-    bool isPassword = false,
+    required bool obscureText,
+    Widget? suffixIcon,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -207,7 +227,7 @@ class LoginPageFE extends StatelessWidget {
       ),
       child: TextField(
         controller: controller,
-        obscureText: isPassword,
+        obscureText: obscureText,
         style: const TextStyle(fontWeight: FontWeight.w600),
         decoration: InputDecoration(
           hintText: hintText,
@@ -219,6 +239,7 @@ class LoginPageFE extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 15.0),
             child: Icon(icon, color: Colors.grey.shade600, size: 28),
           ),
+          suffixIcon: suffixIcon,
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(vertical: 20),
         ),
