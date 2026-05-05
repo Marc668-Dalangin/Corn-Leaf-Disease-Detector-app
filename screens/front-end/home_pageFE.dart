@@ -85,6 +85,8 @@ class _HomePageFEState extends State<HomePageFE>
 
   @override
   Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.of(context).size.height;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -185,98 +187,119 @@ class _HomePageFEState extends State<HomePageFE>
             position: _slideAnimation,
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Material(
-                elevation: 8,
-                child: Container(
-                  width: 260,
-                  height: double.infinity,
-                  color: Colors.white,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Drawer header
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.only(
-                          top: 60,
-                          bottom: 24,
-                          left: 20,
-                          right: 20,
-                        ),
-                        decoration: const BoxDecoration(
-                          color: Color(0xFF3BA745),
-                        ),
+              child: SizedBox(
+                width: 260 + 28, // drawer width + arrow tab width
+                height: double.infinity,
+                child: Stack(
+                  children: [
+                    // Drawer body
+                    Material(
+                      elevation: 8,
+                      child: Container(
+                        width: 260,
+                        height: double.infinity,
+                        color: Colors.white,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // ← Close button
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: GestureDetector(
-                                onTap: _closeDrawer,
-                                child: Container(
-                                  padding: const EdgeInsets.all(6),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.2),
-                                    borderRadius: BorderRadius.circular(8),
+                            // Drawer header (no arrow here anymore)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.only(
+                                top: 60,
+                                bottom: 24,
+                                left: 20,
+                                right: 20,
+                              ),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF3BA745),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const CircleAvatar(
+                                    radius: 30,
+                                    backgroundColor: Color(0xFF1E9B31),
+                                    child: Icon(
+                                      Icons.person,
+                                      color: Colors.white,
+                                      size: 34,
+                                    ),
                                   ),
-                                  child: const Icon(
-                                    Icons.arrow_back_ios,
-                                    color: Colors.white,
-                                    size: 18,
+                                  const SizedBox(height: 10),
+                                  const Text(
+                                    "Menu",
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
+                                ],
+                              ),
+                            ),
+
+                            const SizedBox(height: 16),
+
+                            // Add more menu items here as needed
+
+                            const Spacer(),
+
+                            // Logout button
+                            const Divider(height: 1),
+                            ListTile(
+                              leading: const Icon(
+                                Icons.logout,
+                                color: Colors.red,
+                              ),
+                              title: const Text(
+                                "Logout",
+                                style: TextStyle(
+                                  color: Colors.red,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 15,
                                 ),
                               ),
+                              onTap: _handleLogout,
                             ),
-                            const SizedBox(height: 12),
-                            const CircleAvatar(
-                              radius: 30,
-                              backgroundColor: Color(0xFF1E9B31),
-                              child: Icon(
-                                Icons.person,
-                                color: Colors.white,
-                                size: 34,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              "Menu",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                            const SizedBox(height: 20),
                           ],
                         ),
                       ),
+                    ),
 
-                      const SizedBox(height: 16),
-
-                      // Add more menu items here as needed
-
-                      const Spacer(),
-
-                      // Logout button
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(
-                          Icons.logout,
-                          color: Colors.red,
-                        ),
-                        title: const Text(
-                          "Logout",
-                          style: TextStyle(
-                            color: Colors.red,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
+                    // ← Close arrow tab — vertically centered at the right edge
+                    Positioned(
+                      left: 260, // flush against the right edge of the drawer
+                      top: screenHeight / 2 - 30, // vertically centered
+                      child: GestureDetector(
+                        onTap: _closeDrawer,
+                        child: Container(
+                          width: 28,
+                          height: 60,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF3BA745),
+                            borderRadius: const BorderRadius.only(
+                              topRight: Radius.circular(10),
+                              bottomRight: Radius.circular(10),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.2),
+                                blurRadius: 4,
+                                offset: const Offset(2, 0),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.arrow_back_ios,
+                            color: Colors.white,
+                            size: 16,
                           ),
                         ),
-                        onTap: _handleLogout,
                       ),
-                      const SizedBox(height: 20),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
