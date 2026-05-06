@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 class UploadButton extends StatelessWidget {
-  const UploadButton({super.key});
+  final VoidCallback? onPressed;
+  const UploadButton({super.key, this.onPressed});
 
   @override
   Widget build(BuildContext context) {
@@ -11,13 +12,7 @@ class UploadButton extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         minimumSize: const Size(double.infinity, 50),
       ),
-      onPressed: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Upload feature coming soon"),
-          ),
-        );
-      },
+      onPressed: onPressed,
     );
   }
 }

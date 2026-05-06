@@ -1,7 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../services/yolo_service.dart';
 import '../../widgets/upload_button.dart';
 import '../../widgets/camera_button.dart';
+import '../../widgets/image_display.dart';
 import '../login_page.dart';
 
 class HomePageFE extends StatefulWidget {
@@ -17,6 +21,43 @@ class _HomePageFEState extends State<HomePageFE>
   late Animation<Offset> _slideAnimation;
   bool _isDrawerOpen = false;
 
+  late YoloService yoloService;
+  File? imageFile;
+  Map<String, dynamic>? inferenceResult;
+  bool isInferenceLoading = false;
+
+  Future<void> _pickAndAnalyzeImage(bool useCamera) async {
+    final picker = ImagePicker();
+    final XFile? pickedFile = await (useCamera
+        ? picker.pickImage(source: ImageSource.camera)
+        : picker.pickImage(source: ImageSource.gallery));
+
+    if (pickedFile == null) return;
+
+    setState(() {
+      isInferenceLoading = true;
+      inferenceResult = null;
+      imageFile = File(pickedFile.path);
+    });
+
+    try {
+      final result = await yoloService.runInference(imageFile!);
+      setState(() {
+        inferenceResult = result;
+        isInferenceLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        isInferenceLoading = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Inference error: $e')));
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -24,17 +65,28 @@ class _HomePageFEState extends State<HomePageFE>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(-1.0, 0.0),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _drawerController,
-      curve: Curves.easeInOut,
-    ));
+    _slideAnimation =
+        Tween<Offset>(begin: const Offset(-1.0, 0.0), end: Offset.zero).animate(
+          CurvedAnimation(parent: _drawerController, curve: Curves.easeInOut),
+        );
+
+    yoloService = YoloService();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await yoloService.loadModel();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Failed to load model: $e')));
+        }
+      }
+    });
   }
 
   @override
   void dispose() {
+    yoloService.dispose();
     _drawerController.dispose();
     super.dispose();
   }
@@ -63,10 +115,7 @@ class _HomePageFEState extends State<HomePageFE>
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(
-              "Logout",
-              style: TextStyle(color: Colors.red),
-            ),
+            child: const Text("Logout", style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
@@ -154,16 +203,26 @@ class _HomePageFEState extends State<HomePageFE>
                     ),
                   ),
                   const SizedBox(height: 50),
-                  const SizedBox(
+                  SizedBox(
                     width: double.infinity,
-                    child: UploadButton(),
+                    child: UploadButton(
+                      onPressed: () => _pickAndAnalyzeImage(false),
+                    ),
                   ),
                   const SizedBox(height: 20),
-                  const SizedBox(
+                  SizedBox(
                     width: double.infinity,
-                    child: CameraButton(),
+                    child: CameraButton(
+                      onPressed: () => _pickAndAnalyzeImage(true),
+                    ),
                   ),
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 20),
+                  ImageDisplay(
+                    imageFile: imageFile,
+                    classLabel: inferenceResult?['className'],
+                    confidence: inferenceResult?['confidence'],
+                    isLoading: isInferenceLoading,
+                  ),
                 ],
               ),
             ),
@@ -176,9 +235,7 @@ class _HomePageFEState extends State<HomePageFE>
               child: AnimatedOpacity(
                 opacity: _isDrawerOpen ? 1.0 : 0.0,
                 duration: const Duration(milliseconds: 300),
-                child: Container(
-                  color: Colors.black.withOpacity(0.4),
-                ),
+                child: Container(color: Colors.black.withOpacity(0.4)),
               ),
             ),
 
@@ -242,7 +299,6 @@ class _HomePageFEState extends State<HomePageFE>
                             const SizedBox(height: 16),
 
                             // Add more menu items here as needed
-
                             const Spacer(),
 
                             // Logout button

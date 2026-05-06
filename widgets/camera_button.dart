@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 class CameraButton extends StatelessWidget {
-  const CameraButton({super.key});
+  final VoidCallback? onPressed;
+  const CameraButton({super.key, this.onPressed});
 
   @override
   Widget build(BuildContext context) {
@@ -11,13 +12,7 @@ class CameraButton extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         minimumSize: const Size(double.infinity, 50),
       ),
-      onPressed: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Camera feature coming soon"),
-          ),
-        );
-      },
+      onPressed: onPressed,
     );
   }
 }
