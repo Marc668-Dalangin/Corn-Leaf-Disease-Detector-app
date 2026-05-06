@@ -51,9 +51,9 @@ class _HomePageFEState extends State<HomePageFE>
         isInferenceLoading = false;
       });
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Inference error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
       }
     }
   }
@@ -65,21 +65,21 @@ class _HomePageFEState extends State<HomePageFE>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
-    _slideAnimation =
-        Tween<Offset>(begin: const Offset(-1.0, 0.0), end: Offset.zero).animate(
-          CurvedAnimation(parent: _drawerController, curve: Curves.easeInOut),
-        );
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(-1.0, 0.0),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _drawerController,
+      curve: Curves.easeInOut,
+    ));
 
     yoloService = YoloService();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await yoloService.loadModel();
       } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('Failed to load model: $e')));
-        }
+        // Model load failed - no ML
+        print('Model load failed: $e');
       }
     });
   }
@@ -107,7 +107,7 @@ class _HomePageFEState extends State<HomePageFE>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text("Logout"),
-        content: const Text("Are you sure you want to logout?"),
+        content: const Text("Are you sure?"),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -121,15 +121,15 @@ class _HomePageFEState extends State<HomePageFE>
       ),
     );
 
-    if (confirm != true) return;
-
-    await FirebaseAuth.instance.signOut();
-
-    if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const LoginPage()),
-    );
+    if (confirm == true) {
+      await FirebaseAuth.instance.signOut();
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const LoginPage()),
+        );
+      }
+    }
   }
 
   @override
@@ -145,10 +145,9 @@ class _HomePageFEState extends State<HomePageFE>
         leading: IconButton(
           icon: const Icon(Icons.menu, color: Colors.white),
           onPressed: _openDrawer,
-          tooltip: 'Open menu',
         ),
         title: const Text(
-          "Corn Leaf Disease Detection",
+          "Corn Leaf Detection",
           style: TextStyle(
             color: Colors.white,
             fontSize: 18,
@@ -158,7 +157,7 @@ class _HomePageFEState extends State<HomePageFE>
       ),
       body: Stack(
         children: [
-          // ── Main content ──────────────────────────────────────────────
+          // Main content
           SingleChildScrollView(
             physics: const ClampingScrollPhysics(),
             child: Padding(
@@ -182,7 +181,7 @@ class _HomePageFEState extends State<HomePageFE>
                   ),
                   const SizedBox(height: 40),
                   const Text(
-                    "Upload or Capture a\nCorn Leaf Image",
+                    "Upload or Capture\nCorn Leaf Image",
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 24,
@@ -193,13 +192,13 @@ class _HomePageFEState extends State<HomePageFE>
                     ),
                   ),
                   const SizedBox(height: 15),
-                  Text(
-                    "Choose an option below to analyze the leaf for diseases.",
+                  const Text(
+                    "Choose an option below",
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade600,
+                      color: Color(0xFF828282),
                     ),
                   ),
                   const SizedBox(height: 50),
@@ -228,7 +227,7 @@ class _HomePageFEState extends State<HomePageFE>
             ),
           ),
 
-          // ── Scrim ─────────────────────────────────────────────────────
+          // Scrim
           if (_isDrawerOpen)
             GestureDetector(
               onTap: _closeDrawer,
@@ -239,17 +238,16 @@ class _HomePageFEState extends State<HomePageFE>
               ),
             ),
 
-          // ── Sliding drawer panel ──────────────────────────────────────
+          // Drawer
           SlideTransition(
             position: _slideAnimation,
             child: Align(
               alignment: Alignment.centerLeft,
               child: SizedBox(
-                width: 260 + 28, // drawer width + arrow tab width
+                width: 260 + 28,
                 height: double.infinity,
                 child: Stack(
                   children: [
-                    // Drawer body
                     Material(
                       elevation: 8,
                       child: Container(
@@ -259,7 +257,6 @@ class _HomePageFEState extends State<HomePageFE>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Drawer header (no arrow here anymore)
                             Container(
                               width: double.infinity,
                               padding: const EdgeInsets.only(
@@ -295,19 +292,12 @@ class _HomePageFEState extends State<HomePageFE>
                                 ],
                               ),
                             ),
-
                             const SizedBox(height: 16),
-
-                            // Add more menu items here as needed
                             const Spacer(),
-
-                            // Logout button
                             const Divider(height: 1),
                             ListTile(
-                              leading: const Icon(
-                                Icons.logout,
-                                color: Colors.red,
-                              ),
+                              leading:
+                                  const Icon(Icons.logout, color: Colors.red),
                               title: const Text(
                                 "Logout",
                                 style: TextStyle(
@@ -323,11 +313,9 @@ class _HomePageFEState extends State<HomePageFE>
                         ),
                       ),
                     ),
-
-                    // ← Close arrow tab — vertically centered at the right edge
                     Positioned(
-                      left: 260, // flush against the right edge of the drawer
-                      top: screenHeight / 2 - 30, // vertically centered
+                      left: 260,
+                      top: screenHeight / 2 - 30,
                       child: GestureDetector(
                         onTap: _closeDrawer,
                         child: Container(

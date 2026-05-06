@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+// import 'package:cloud_firestore/cloud_firestore.dart';
 // Import the frontend UI
 import 'front-end/register_pageFE.dart';
 
@@ -12,10 +12,10 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
-
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
-  final confirmPasswordController = TextEditingController(); // Added confirm controller
+  final confirmPasswordController =
+      TextEditingController(); // Added confirm controller
 
   // State variables for password visibility
   bool _isPasswordVisible = false;
@@ -23,7 +23,8 @@ class _RegisterPageState extends State<RegisterPage> {
 
   Future<void> register() async {
     // 1. Check if passwords match first
-    if (passwordController.text.trim() != confirmPasswordController.text.trim()) {
+    if (passwordController.text.trim() !=
+        confirmPasswordController.text.trim()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Passwords do not match!")),
       );
@@ -32,24 +33,17 @@ class _RegisterPageState extends State<RegisterPage> {
 
     try {
       // 2. Proceed with Firebase registration
-      UserCredential user = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(
+      UserCredential user =
+          await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: emailController.text.trim(),
         password: passwordController.text.trim(),
       );
 
-      // Save user in Firestore
-      await FirebaseFirestore.instance
-          .collection("users")
-          .doc(user.user!.uid)
-          .set({
-        "email": emailController.text.trim(),
-        "createdAt": Timestamp.now(),
-      });
+      // Save user in Firestore (disabled)
+      print('User registered: ${user.user!.uid}');
 
       if (!mounted) return;
       Navigator.pop(context);
-
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
