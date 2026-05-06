@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../services/yolo_service.dart';
+
 import '../../widgets/upload_button.dart';
 import '../../widgets/camera_button.dart';
 import '../../widgets/image_display.dart';
@@ -21,10 +21,8 @@ class _HomePageFEState extends State<HomePageFE>
   late Animation<Offset> _slideAnimation;
   bool _isDrawerOpen = false;
 
-  late YoloService yoloService;
   File? imageFile;
   Map<String, dynamic>? inferenceResult;
-  bool isInferenceLoading = false;
 
   Future<void> _pickAndAnalyzeImage(bool useCamera) async {
     final picker = ImagePicker();
@@ -35,27 +33,9 @@ class _HomePageFEState extends State<HomePageFE>
     if (pickedFile == null) return;
 
     setState(() {
-      isInferenceLoading = true;
-      inferenceResult = null;
       imageFile = File(pickedFile.path);
+      inferenceResult = {'status': 'Image loaded - no ML analysis'};
     });
-
-    try {
-      final result = await yoloService.runInference(imageFile!);
-      setState(() {
-        inferenceResult = result;
-        isInferenceLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        isInferenceLoading = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
-    }
   }
 
   @override
@@ -72,21 +52,10 @@ class _HomePageFEState extends State<HomePageFE>
       parent: _drawerController,
       curve: Curves.easeInOut,
     ));
-
-    yoloService = YoloService();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      try {
-        await yoloService.loadModel();
-      } catch (e) {
-        // Model load failed - no ML
-        print('Model load failed: $e');
-      }
-    });
   }
 
   @override
   void dispose() {
-    yoloService.dispose();
     _drawerController.dispose();
     super.dispose();
   }
@@ -218,9 +187,9 @@ class _HomePageFEState extends State<HomePageFE>
                   const SizedBox(height: 20),
                   ImageDisplay(
                     imageFile: imageFile,
-                    classLabel: inferenceResult?['className'],
-                    confidence: inferenceResult?['confidence'],
-                    isLoading: isInferenceLoading,
+                    classLabel: inferenceResult?['status'] ?? '',
+                    confidence: 0.0,
+                    isLoading: false,
                   ),
                 ],
               ),
