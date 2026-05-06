@@ -7,7 +7,6 @@ class RegisterPageFE extends StatelessWidget {
   final VoidCallback onRegisterPressed;
   final VoidCallback onLoginPressed;
   
-  // States and callbacks for password visibility
   final bool isPasswordVisible;
   final VoidCallback onTogglePassword;
   final bool isConfirmPasswordVisible;
@@ -56,7 +55,6 @@ class RegisterPageFE extends StatelessWidget {
             children: [
               const SizedBox(height: 30),
               
-              // Leaf Logo
               Container(
                 width: 100,
                 height: 100,
@@ -72,7 +70,6 @@ class RegisterPageFE extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               
-              // Headings
               const Text(
                 "Create Account",
                 style: TextStyle(
@@ -93,7 +90,6 @@ class RegisterPageFE extends StatelessWidget {
               ),
               const SizedBox(height: 35),
 
-              // Email Field
               _buildTextField(
                 controller: emailController,
                 hintText: "Email",
@@ -101,7 +97,6 @@ class RegisterPageFE extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              // Password Field
               _buildTextField(
                 controller: passwordController,
                 hintText: "Password",
@@ -112,7 +107,6 @@ class RegisterPageFE extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              // Confirm Password Field
               _buildTextField(
                 controller: confirmPasswordController,
                 hintText: "Confirm Password",
@@ -123,7 +117,6 @@ class RegisterPageFE extends StatelessWidget {
               ),
               const SizedBox(height: 35),
 
-              // Register Button
               SizedBox(
                 width: double.infinity,
                 height: 55,

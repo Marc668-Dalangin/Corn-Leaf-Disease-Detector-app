@@ -1,7 +1,5 @@
 import 'dart:io';
-
 import 'package:flutter/material.dart';
-
 import '../home_page.dart';
 
 class AnalysisResultPageFE extends StatelessWidget {

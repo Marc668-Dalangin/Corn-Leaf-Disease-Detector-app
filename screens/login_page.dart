@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'home_page.dart';
 import 'register_page.dart';
-// Import the frontend UI we just created
 import 'front-end/login_pageFE.dart'; 
 
 class LoginPage extends StatefulWidget {
@@ -24,7 +23,6 @@ class _LoginPageState extends State<LoginPage> {
         password: passwordController.text.trim(),
       );
       
-      // Added mounted check to prevent context errors across async gaps
       if (!mounted) return; 
       Navigator.pushReplacement(
         context,
@@ -48,7 +46,6 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Return the UI widget and pass the logic methods and controllers down as arguments
     return LoginPageFE(
       emailController: emailController,
       passwordController: passwordController,

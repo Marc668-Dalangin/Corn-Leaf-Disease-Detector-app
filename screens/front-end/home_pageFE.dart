@@ -87,7 +87,6 @@ class _HomePageFEState extends State<HomePageFE>
       'Mosaic',
     ];
 
-    // Deterministic mapping so the same image path yields the same prediction.
     final hash =
         path.codeUnits.fold<int>(0, (p, c) => (p * 31 + c) & 0x7fffffff);
     return diseases[hash % diseases.length];

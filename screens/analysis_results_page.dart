@@ -5,10 +5,6 @@ import 'package:flutter/material.dart';
 import 'front-end/analysis_result_pageFE.dart';
 import 'home_page.dart';
 
-/// Back-end/controller wrapper for the analysis result screen.
-///
-/// This keeps navigation consistent: both the left arrow ("<"/back)
-/// and "Analyzed Another Image" take the user back to HomePage.
 class AnalysisResultsPage extends StatelessWidget {
   final File imageFile;
   final String diseaseName;

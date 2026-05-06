@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-// import 'package:cloud_firestore/cloud_firestore.dart';
-// Import the frontend UI
 import 'front-end/register_pageFE.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -17,29 +15,25 @@ class _RegisterPageState extends State<RegisterPage> {
   final confirmPasswordController =
       TextEditingController(); // Added confirm controller
 
-  // State variables for password visibility
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
 
   Future<void> register() async {
-    // 1. Check if passwords match first
     if (passwordController.text.trim() !=
         confirmPasswordController.text.trim()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Passwords do not match!")),
       );
-      return; // Stop the registration process
+      return;
     }
 
     try {
-      // 2. Proceed with Firebase registration
       UserCredential user =
           await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: emailController.text.trim(),
         password: passwordController.text.trim(),
       );
 
-      // Save user in Firestore (disabled)
       print('User registered: ${user.user!.uid}');
 
       if (!mounted) return;
@@ -56,7 +50,6 @@ class _RegisterPageState extends State<RegisterPage> {
     Navigator.pop(context);
   }
 
-  // Toggle methods
   void togglePasswordVisibility() {
     setState(() {
       _isPasswordVisible = !_isPasswordVisible;
