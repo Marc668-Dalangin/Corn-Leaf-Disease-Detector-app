@@ -2,16 +2,20 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../home_page.dart';
+
 class AnalysisResultPageFE extends StatelessWidget {
   final File imageFile;
   final String diseaseName;
   final VoidCallback onAnalyzedAnotherImage;
+  final VoidCallback onBackToHome;
 
   const AnalysisResultPageFE({
     super.key,
     required this.imageFile,
     required this.diseaseName,
     required this.onAnalyzedAnotherImage,
+    required this.onBackToHome,
   });
 
   @override
@@ -23,7 +27,12 @@ class AnalysisResultPageFE extends StatelessWidget {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
-          onPressed: onAnalyzedAnotherImage,
+          onPressed: () {
+            onBackToHome();
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => const HomePage()),
+            );
+          },
         ),
         centerTitle: true,
         title: const Text(
@@ -75,7 +84,12 @@ class AnalysisResultPageFE extends StatelessWidget {
                     child: SizedBox(
                       height: 48,
                       child: ElevatedButton(
-                        onPressed: onAnalyzedAnotherImage,
+                        onPressed: () {
+                          onAnalyzedAnotherImage();
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute(builder: (_) => const HomePage()),
+                          );
+                        },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF3BA745),
                           shape: RoundedRectangleBorder(

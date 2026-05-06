@@ -71,6 +71,7 @@ class _HomePageFEState extends State<HomePageFE>
             imageFile: imageFile!,
             diseaseName: predicted,
             onAnalyzedAnotherImage: _resetToHome,
+            onBackToHome: _resetToHome,
           ),
         ),
       );
