@@ -7,6 +7,7 @@ class AnalysisResultPageFE extends StatelessWidget {
   final String diseaseName;
   final VoidCallback onAnalyzedAnotherImage;
   final VoidCallback onBackToHome;
+  final Future<void> Function() onSaveResult;
 
   const AnalysisResultPageFE({
     super.key,
@@ -14,6 +15,7 @@ class AnalysisResultPageFE extends StatelessWidget {
     required this.diseaseName,
     required this.onAnalyzedAnotherImage,
     required this.onBackToHome,
+    required this.onSaveResult,
   });
 
   @override
@@ -114,7 +116,9 @@ class AnalysisResultPageFE extends StatelessWidget {
                     child: SizedBox(
                       height: 48,
                       child: ElevatedButton(
-                        onPressed: onAnalyzedAnotherImage,
+                        onPressed: () async {
+                          await onSaveResult();
+                        },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.grey.shade400,
                           shape: RoundedRectangleBorder(

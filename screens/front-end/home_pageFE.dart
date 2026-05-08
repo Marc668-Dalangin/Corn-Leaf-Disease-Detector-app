@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -63,7 +65,6 @@ class _HomePageFEState extends State<HomePageFE>
       _isAnalyzing = false;
     });
 
-    // Navigate to full analysis result page (required UI layout).
     if (imageFile != null && predicted.isNotEmpty && mounted) {
       Navigator.of(context).push(
         MaterialPageRoute(
@@ -72,7 +73,44 @@ class _HomePageFEState extends State<HomePageFE>
             diseaseName: predicted,
             onAnalyzedAnotherImage: _resetToHome,
             onBackToHome: _resetToHome,
+            onSaveResult: () async {
+              await _saveAnalysisResultToFirebase(imageFile!, predicted);
+            },
           ),
+        ),
+      );
+      _saveAnalysisResultToFirebase(imageFile!, predicted);
+    }
+  }
+
+  Future<void> _saveAnalysisResultToFirebase(
+      File imageFile, String diseaseName) async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      final uid = user?.uid ?? 'unknown_user';
+      final timestamp = DateTime.now();
+      final imageName = Uri.file(imageFile.path).pathSegments.last;
+      final Uint8List imageBytes = await imageFile.readAsBytes();
+
+      await FirebaseFirestore.instance.collection('analysis_results').add({
+        'uid': uid,
+        'diseaseName': diseaseName,
+        'imageName': imageName,
+        'imageBytes': imageBytes,
+        'uploadedAt': timestamp,
+      });
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Analysis result saved in Firestore.'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save result: $error'),
         ),
       );
     }
