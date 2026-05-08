@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -66,6 +65,9 @@ class _HomePageFEState extends State<HomePageFE>
     });
 
     if (imageFile != null && predicted.isNotEmpty && mounted) {
+      await _saveAnalysisResultToFirebase(imageFile!, predicted);
+
+      if (!mounted) return;
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => AnalysisResultPageFE(
@@ -79,7 +81,6 @@ class _HomePageFEState extends State<HomePageFE>
           ),
         ),
       );
-      _saveAnalysisResultToFirebase(imageFile!, predicted);
     }
   }
 
@@ -90,13 +91,11 @@ class _HomePageFEState extends State<HomePageFE>
       final uid = user?.uid ?? 'unknown_user';
       final timestamp = DateTime.now();
       final imageName = Uri.file(imageFile.path).pathSegments.last;
-      final Uint8List imageBytes = await imageFile.readAsBytes();
 
       await FirebaseFirestore.instance.collection('analysis_results').add({
         'uid': uid,
         'diseaseName': diseaseName,
         'imageName': imageName,
-        'imageBytes': imageBytes,
         'uploadedAt': timestamp,
       });
 
