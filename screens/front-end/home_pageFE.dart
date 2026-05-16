@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../widgets/camera_button.dart';
 import '../../widgets/image_display.dart';
 import '../../widgets/upload_button.dart';
+import '../../widgets/results_section.dart';
 import 'analysis_result_pageFE.dart';
 import '../login_page.dart';
 
@@ -312,6 +313,13 @@ class _HomePageFEState extends State<HomePageFE>
                         ],
                       ),
                     ),
+                  const SizedBox(height: 40),
+                  Container(
+                    width: double.infinity,
+                    height: 1,
+                    color: const Color(0xFFE0E0E0),
+                  ),
+                  const ResultsSection(),
                 ],
               ),
             ),
