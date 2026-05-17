@@ -5,6 +5,7 @@ class ImageDisplay extends StatelessWidget {
   final File? imageFile;
   final String? classLabel;
   final double? confidence;
+  final String? extraInfo;
   final bool isLoading;
 
   const ImageDisplay({
@@ -12,6 +13,7 @@ class ImageDisplay extends StatelessWidget {
     this.imageFile,
     this.classLabel,
     this.confidence,
+    this.extraInfo,
     this.isLoading = false,
   });
 
@@ -49,7 +51,25 @@ class ImageDisplay extends StatelessWidget {
                     fontWeight: FontWeight.w900,
                   ),
                 ),
-                if (confidence != null) const SizedBox(height: 6),
+                if (confidence != null && confidence! > 0)
+                  const SizedBox(height: 6),
+                if (confidence != null && confidence! > 0)
+                  Text(
+                    '${(confidence! * 100).toStringAsFixed(0)}% confidence',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey,
+                    ),
+                  ),
+                if (extraInfo != null) const SizedBox(height: 4),
+                if (extraInfo != null)
+                  Text(
+                    extraInfo!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Colors.grey,
+                    ),
+                  ),
               ],
             ),
           ),
