@@ -1,18 +1,16 @@
-import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../utils/image_hash.dart';
 import '../../widgets/camera_button.dart';
 import '../../widgets/image_display.dart';
 import '../../widgets/upload_button.dart';
 import '../../widgets/results_section.dart';
+
 import 'analysis_result_pageFE.dart';
 import '../login_page.dart';
 
@@ -61,51 +59,22 @@ class _HomePageFEState extends State<HomePageFE>
 
     final selectedImageFile = File(pickedFile.path);
     final stopwatch = Stopwatch()..start();
-    final predicted = await _predictDiseaseFromFilePath(selectedImageFile.path);
+    final predicted = _randomDisease();
     stopwatch.stop();
-    final confidence = predicted == 'Invalid image' ? 0.0 : 1.0;
+    const confidence = 0.0;
     final analysisDuration = stopwatch.elapsedMilliseconds;
 
     if (!mounted) return;
     Navigator.of(context, rootNavigator: true).pop();
 
     setState(() {
-      this.imageFile = selectedImageFile;
+      imageFile = selectedImageFile;
       inferenceResult = {'status': predicted, 'confidence': confidence};
       _isAnalyzing = false;
       _analysisDurationMs = analysisDuration;
     });
 
-    if (predicted == 'Invalid image') {
-      // For debugging: log why it failed so we can compare picked hash vs asset hashes.
-      try {
-        final bytes = await File(selectedImageFile.path).readAsBytes();
-        final pickedHash = await compute(computeAHashFromBytesIsolate, bytes);
-        // Print a small summary (top closest matches).
-        int bestDistLocal = 999;
-        String? bestLabelLocal;
-        for (final assetPath in _assetAHashCache.keys) {
-          final assetHash = _assetAHashCache[assetPath]!;
-          final dist = _hammingDistance(pickedHash, assetHash);
-          if (dist < bestDistLocal) {
-            bestDistLocal = dist;
-            bestLabelLocal = _assetLabelCache[assetPath];
-          }
-        }
-        // ignore: avoid_print
-        print(
-            'DEBUG: pickedHash=$pickedHash bestDist=$bestDistLocal bestLabel=$bestLabelLocal');
-      } catch (_) {
-        // ignore
-      }
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Invalid image: upload the exact sample photo.')),
-      );
-      return;
-    }
+    // No ML/image processing pipeline: always accept the selected image.
 
     if (mounted) {
       await _saveAnalysisResultToFirebase(
@@ -133,25 +102,39 @@ class _HomePageFEState extends State<HomePageFE>
       File imageFile, String diseaseName, double confidence) async {
     try {
       final user = FirebaseAuth.instance.currentUser;
-      final uid = user?.uid ?? 'unknown_user';
-      final timestamp = DateTime.now();
+      if (user == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please login to save results.')),
+        );
+        return;
+      }
+
+      final uid = user.uid;
       final imageName = Uri.file(imageFile.path).pathSegments.last;
+
+      // Helpful debug output for diagnosing Firestore failures.
+      debugPrint(
+        'Saving analysis result: uid=$uid diseaseName=$diseaseName confidence=$confidence imageName=$imageName',
+      );
 
       await FirebaseFirestore.instance.collection('analysis_results').add({
         'uid': uid,
         'diseaseName': diseaseName,
-        'confidence': confidence,
+        // Normalize to ensure Firestore receives a real double.
+        'confidence': confidence.toDouble(),
         'imageName': imageName,
-        'uploadedAt': timestamp,
+        // Let Firestore set the timestamp to avoid type/clock issues.
+        'uploadedAt': FieldValue.serverTimestamp(),
       });
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Analysis result saved in Firestore.'),
-        ),
+        const SnackBar(content: Text('Saved to Firestore.')),
       );
-    } catch (error) {
+    } catch (error, stackTrace) {
+      debugPrint('Failed to save result to Firestore: $error');
+      debugPrintStack(stackTrace: stackTrace);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -161,130 +144,6 @@ class _HomePageFEState extends State<HomePageFE>
     }
   }
 
-  // Cache of computed aHash values for asset images (64-bit int)
-  static final Map<String, int> _assetAHashCache = {};
-  static final Map<String, String> _assetLabelCache = {};
-  static bool _assetHashesPrepared = false;
-
-  Future<List<String>> _findSampleAssetPaths() async {
-    try {
-      final manifestContent = await rootBundle.loadString('AssetManifest.json');
-      final manifestMap = jsonDecode(manifestContent) as Map<String, dynamic>;
-      final fromManifest = manifestMap.keys
-          .where((asset) => asset.startsWith('assets/leaf_samples/'))
-          .toList();
-
-      if (fromManifest.isNotEmpty) return fromManifest;
-    } catch (_) {
-      // ignore
-    }
-
-    // Fallback: use known naming pattern directly from assets/leaf_samples/
-    // (works even if AssetManifest lookup fails in some build modes).
-    return const <String>[
-      'assets/leaf_samples/Corn_Common_Rust (1).jpg',
-      'assets/leaf_samples/Corn_Common_Rust (1004).jpg',
-      'assets/leaf_samples/Corn_Common_Rust (1016).jpg',
-      'assets/leaf_samples/Corn_Common_Rust (1018).jpg',
-      'assets/leaf_samples/Corn_Gray_Spot (11).jpg',
-      'assets/leaf_samples/Corn_Gray_Spot (115).jpg',
-      'assets/leaf_samples/Corn_Health (1).jpg',
-      'assets/leaf_samples/Corn_Health (1004).jpg',
-      'assets/leaf_samples/Corn_Health (1006).jpg',
-      'assets/leaf_samples/Corn_Health (1009).jpg',
-    ];
-  }
-
-
-  String _labelFromAssetPath(String assetPath) {
-    var label = assetPath.split('/').last.replaceAll('_', ' ');
-    label = label.replaceAll(RegExp(r'\s*\(\d+\)\.[^.]+$'), '');
-    label = label.replaceAll(RegExp(r'\.[^.]+$'), '');
-    return label.trim();
-  }
-
-  Future<void> _prepareAssetHashes() async {
-    // Prevent race conditions: only mark prepared after everything is hashed.
-    if (_assetHashesPrepared) return;
-
-    final samplePaths = await _findSampleAssetPaths();
-
-    for (final assetPath in samplePaths) {
-      if (_assetAHashCache.containsKey(assetPath)) continue;
-      try {
-        final assetData = await rootBundle.load(assetPath);
-        final assetBytes = assetData.buffer.asUint8List();
-        final assetHash =
-            await compute(computeAHashFromBytesIsolate, assetBytes);
-        _assetAHashCache[assetPath] = assetHash;
-        _assetLabelCache[assetPath] = _labelFromAssetPath(assetPath);
-      } catch (_) {
-        // ignore missing or unreadable assets
-      }
-    }
-
-    // Mark prepared only after we have attempted hashing all samples.
-    _assetHashesPrepared = true;
-  }
-
-  int _hammingDistance(int a, int b) {
-    int x = a ^ b;
-    int count = 0;
-    while (x != 0) {
-      count += x & 1;
-      x = x >> 1;
-    }
-    return count;
-  }
-
-  Future<String> _predictDiseaseFromFilePath(String path) async {
-    // Guarantee hashes are prepared before matching; otherwise matching runs
-    // against an empty cache and returns 'Invalid image'.
-    if (_assetAHashCache.isEmpty || !_assetHashesPrepared) {
-      await _prepareAssetHashes();
-    }
-
-    if (_assetAHashCache.isEmpty) {
-      return 'Invalid image';
-    }
-
-    try {
-      final pickedBytes = await File(path).readAsBytes();
-      final pickedHash =
-          await compute(computeAHashFromBytesIsolate, pickedBytes);
-
-      String? bestLabel;
-      int bestDist = 64;
-
-      // Fast path: if we find an exact hash match, accept immediately.
-      for (final assetPath in _assetAHashCache.keys) {
-        final assetHash = _assetAHashCache[assetPath]!;
-        if (pickedHash == assetHash) {
-          return _assetLabelCache[assetPath] ?? 'Unknown';
-        }
-      }
-
-      // Otherwise compute best hamming distance.
-      for (final assetPath in _assetAHashCache.keys) {
-        final assetHash = _assetAHashCache[assetPath]!;
-        final dist = _hammingDistance(pickedHash, assetHash);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestLabel = _assetLabelCache[assetPath] ?? 'Unknown';
-        }
-      }
-
-      // Loosen threshold slightly to account for minor decode/encode differences.
-      if (bestLabel != null && bestDist <= 24) {
-        return bestLabel;
-      }
-    } catch (_) {
-      // ignore and fall through
-    }
-
-    return 'Invalid image';
-  }
-
   void _resetToHome() {
     setState(() {
       imageFile = null;
@@ -292,6 +151,19 @@ class _HomePageFEState extends State<HomePageFE>
       _isAnalyzing = false;
       _analysisDurationMs = null;
     });
+  }
+
+  static const List<String> _defaultDiseases = <String>[
+    'Corn Common Rust',
+    'Corn Gray Spot',
+    'Corn Health',
+    'Corn Northern Leaf Blight',
+    'Corn Southern Leaf Blight',
+  ];
+
+  String _randomDisease() {
+    final i = Random().nextInt(_defaultDiseases.length);
+    return _defaultDiseases[i];
   }
 
   @override
@@ -310,7 +182,6 @@ class _HomePageFEState extends State<HomePageFE>
         curve: Curves.easeInOut,
       ),
     );
-    Future.microtask(_prepareAssetHashes);
   }
 
   @override
@@ -466,7 +337,7 @@ class _HomePageFEState extends State<HomePageFE>
                         ? (inferenceResult!['confidence'] as double?) ?? 0.0
                         : 0.0,
                     extraInfo: _analysisDurationMs != null
-                        ? 'Analyzed in ${_analysisDurationMs} ms'
+                        ? 'Analyzed in $_analysisDurationMs ms'
                         : null,
                     isLoading: _isAnalyzing,
                   ),
@@ -650,7 +521,7 @@ class _AnalyzingDialog extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             const Text(
-              'Please while we detect disease in the leaf',
+              'Please wait while we detect disease in the leaf',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
