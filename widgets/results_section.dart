@@ -28,7 +28,7 @@ class _ResultsSectionState extends State<ResultsSection> {
 
       // Ownership guard (prevents unnecessary permission-denied calls)
       final snap = await docRef.get();
-      final data = snap.data() as Map<String, dynamic>?;
+      final data = snap.data();
 
       final ownerUid = data?['uid'] as String?;
       if (ownerUid == null || ownerUid != user.uid) {
