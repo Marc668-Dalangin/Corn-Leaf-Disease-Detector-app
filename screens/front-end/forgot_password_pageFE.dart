@@ -26,6 +26,13 @@ class ForgotPasswordPageFE extends StatefulWidget {
 
 class _ForgotPasswordPageFEState extends State<ForgotPasswordPageFE> {
   bool _isSending = false;
+
+  bool _showSuccess = false;
+
+  void _goBackToLogin() {
+    widget.onBackToLogin();
+  }
+
   bool _confirmationStep = false;
   bool _isVerifying = false;
 
@@ -50,169 +57,190 @@ class _ForgotPasswordPageFEState extends State<ForgotPasswordPageFE> {
           onPressed: widget.onBackToLogin,
         ),
       ),
-      body: SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 35.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 40),
-              Container(
-                width: 130,
-                height: 130,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E9B31).withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: const Icon(
-                  Icons.eco,
-                  color: Color(0xFF1E9B31),
-                  size: 86,
-                ),
-              ),
-              const SizedBox(height: 25),
-              const Text(
-                "Forgot Password",
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.black,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _confirmationStep
-                    ? 'Check your email and confirm to continue'
-                    : 'Enter your registered email to receive a confirmation email',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF828282),
-                ),
-              ),
-              const SizedBox(height: 35),
-              if (!_confirmationStep) ...[
-                _buildLabeledTextField(
-                  labelText: 'Email',
-                  controller: widget.emailController,
-                  hintText: 'Enter your Email',
-                  icon: Icons.mail_outline,
-                  obscureText: false,
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  height: 55,
-                  child: ElevatedButton(
-                    onPressed: _isSending
-                        ? null
-                        : () async {
-                            final email = widget.emailController.text.trim();
-                            setState(() => _isSending = true);
-                            try {
-                              await widget.onSendOtp(email);
-                              if (!mounted) return;
-                              setState(() {
-                                _isSending = false;
-                                _confirmationStep = true;
-                              });
-                            } catch (e) {
-                              if (!mounted) return;
-                              setState(() => _isSending = false);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(e.toString())),
-                              );
-                            }
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2F7F39),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(15),
+      body: _showSuccess
+          ? _buildSuccessView()
+          : SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 35.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    const SizedBox(height: 40),
+                    Container(
+                      width: 130,
+                      height: 130,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E9B31).withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(24),
                       ),
-                      elevation: 5,
-                      shadowColor: Colors.black45,
-                    ),
-                    child: _isSending
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                Colors.white,
-                              ),
-                            ),
-                          )
-                        : const Text(
-                            'Send Confirmation',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                  ),
-                ),
-                const SizedBox(height: 35),
-              ] else ...[
-                const SizedBox(height: 20),
-                _buildWaitingConfirmationCard(),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  height: 55,
-                  child: ElevatedButton(
-                    onPressed: _isVerifying
-                        ? null
-                        : () async {
-                            setState(() => _isVerifying = true);
-                            try {
-                              await widget.onCheckConfirmation();
-                              if (!mounted) return;
-                              widget.onContinueToResetPassword();
-                            } catch (e) {
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(e.toString())),
-                              );
-                              setState(() => _isVerifying = false);
-                            }
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2F7F39),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(15),
+                      child: const Icon(
+                        Icons.eco,
+                        color: Color(0xFF1E9B31),
+                        size: 86,
                       ),
-                      elevation: 5,
-                      shadowColor: Colors.black45,
                     ),
-                    child: _isVerifying
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                Colors.white,
-                              ),
+                    const SizedBox(height: 25),
+                    const Text(
+                      "Forgot Password",
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.black,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _confirmationStep
+                          ? 'Check your email and confirm to continue'
+                          : 'Enter your registered email to receive a confirmation email',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF828282),
+                      ),
+                    ),
+                    const SizedBox(height: 35),
+                    if (!_confirmationStep) ...[
+                      _buildLabeledTextField(
+                        labelText: 'Email',
+                        controller: widget.emailController,
+                        hintText: 'Enter your Email',
+                        icon: Icons.mail_outline,
+                        obscureText: false,
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 55,
+                        child: ElevatedButton(
+                          onPressed: _isSending
+                              ? null
+                              : () async {
+                                  final email =
+                                      widget.emailController.text.trim();
+                                  setState(() => _isSending = true);
+                                  try {
+                                    await widget.onSendOtp(email);
+                                    if (!mounted) return;
+                                    setState(() {
+                                      _isSending = false;
+                                      _confirmationStep = true;
+                                    });
+                                  } catch (e) {
+                                    if (!mounted) return;
+                                    setState(() => _isSending = false);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(e.toString())),
+                                    );
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF2F7F39),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
                             ),
-                          )
-                        : const Text(
-                            'Confirm',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
+                            elevation: 5,
+                            shadowColor: Colors.black45,
                           ),
-                  ),
+                          child: _isSending
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white,
+                                    ),
+                                  ),
+                                )
+                              : const Text(
+                                  'Send Confirmation',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 35),
+                    ] else ...[
+                      const SizedBox(height: 20),
+                      _buildSuccessMessageCard(),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 55,
+                        child: ElevatedButton(
+                          onPressed: widget.onContinueToResetPassword,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF2F7F39),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                            elevation: 5,
+                            shadowColor: Colors.black45,
+                          ),
+                          child: _isVerifying
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white,
+                                    ),
+                                  ),
+                                )
+                              : const Text(
+                                  'Confirm',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 35),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 35),
-              ],
-            ],
+              ),
+            ),
+    );
+  }
+
+  Widget _buildSuccessMessageCard() {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: const Color(0xFF2F7F39).withOpacity(0.15),
+        borderRadius: BorderRadius.circular(15),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: const [
+          Text(
+            'Confirmation Sent',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: Colors.black,
+            ),
           ),
-        ),
+          SizedBox(height: 8),
+          Text(
+            'Check your inbox and open the confirmation email to continue.',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF828282),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -260,13 +288,7 @@ class _ForgotPasswordPageFEState extends State<ForgotPasswordPageFE> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(15),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withOpacity(0.4),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        // no shadows
       ),
       child: TextField(
         controller: controller,
@@ -287,6 +309,10 @@ class _ForgotPasswordPageFEState extends State<ForgotPasswordPageFE> {
         ),
       ),
     );
+  }
+
+  Widget _buildSuccessView() {
+    return const SizedBox.shrink();
   }
 
   Widget _buildLabeledTextField({

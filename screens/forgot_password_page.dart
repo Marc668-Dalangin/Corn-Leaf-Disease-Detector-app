@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'front-end/forgot_password_pageFE.dart';
+import 'front-end/forgot_password_success_pageFE.dart';
 import 'login_page.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
@@ -80,8 +81,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       onSendOtp: _sendOtp,
       onCheckConfirmation: _onCheckConfirmation,
       onContinueToResetPassword: () {
-        // In your app, you likely want to navigate to ResetPasswordPage.
-        // Keeping it as no-op to avoid guessing route wiring.
+        // After successful confirmation step, navigate back to login.
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const LoginPage()),
+        );
       },
     );
   }
