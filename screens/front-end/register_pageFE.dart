@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
 class RegisterPageFE extends StatelessWidget {
+  final TextEditingController usernameController;
   final TextEditingController emailController;
   final TextEditingController passwordController;
   final TextEditingController confirmPasswordController;
   final VoidCallback onRegisterPressed;
   final VoidCallback onLoginPressed;
-  
+
   final bool isPasswordVisible;
   final VoidCallback onTogglePassword;
   final bool isConfirmPasswordVisible;
@@ -14,6 +15,7 @@ class RegisterPageFE extends StatelessWidget {
 
   const RegisterPageFE({
     super.key,
+    required this.usernameController,
     required this.emailController,
     required this.passwordController,
     required this.confirmPasswordController,
@@ -54,7 +56,7 @@ class RegisterPageFE extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const SizedBox(height: 30),
-              
+
               Container(
                 width: 100,
                 height: 100,
@@ -69,7 +71,7 @@ class RegisterPageFE extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 20),
-              
+
               const Text(
                 "Create Account",
                 style: TextStyle(
@@ -89,6 +91,13 @@ class RegisterPageFE extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 35),
+
+              _buildTextField(
+                controller: usernameController,
+                hintText: "Username",
+                icon: Icons.person_outline,
+              ),
+              const SizedBox(height: 20),
 
               _buildTextField(
                 controller: emailController,

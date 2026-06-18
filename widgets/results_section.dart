@@ -14,8 +14,34 @@ class _ResultsSectionState extends State<ResultsSection> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
   Future<void> _deleteResult(String docId) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please login to delete results.')),
+      );
+      return;
+    }
+
     try {
-      await _firestore.collection('analysis_results').doc(docId).delete();
+      final docRef = _firestore.collection('analysis_results').doc(docId);
+
+      // Ownership guard (prevents unnecessary permission-denied calls)
+      final snap = await docRef.get();
+      final data = snap.data() as Map<String, dynamic>?;
+
+      final ownerUid = data?['uid'] as String?;
+      if (ownerUid == null || ownerUid != user.uid) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('You can only delete your own results.')),
+        );
+        return;
+      }
+
+      await docRef.delete();
+
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Result deleted successfully')),
@@ -54,7 +80,8 @@ class _ResultsSectionState extends State<ResultsSection> {
         'Nov',
         'Dec'
       ];
-      dayPart = '${months[dateTime.month - 1]} ${dateTime.day}, ${dateTime.year}';
+      dayPart =
+          '${months[dateTime.month - 1]} ${dateTime.day}, ${dateTime.year}';
     }
 
     final hour = dateTime.hour % 12 == 0 ? 12 : dateTime.hour % 12;
@@ -117,8 +144,10 @@ class _ResultsSectionState extends State<ResultsSection> {
 
         // Sort results by uploadedAt in descending order
         results.sort((a, b) {
-          final timeA = (a.data() as Map<String, dynamic>)['uploadedAt'] as Timestamp?;
-          final timeB = (b.data() as Map<String, dynamic>)['uploadedAt'] as Timestamp?;
+          final timeA =
+              (a.data() as Map<String, dynamic>)['uploadedAt'] as Timestamp?;
+          final timeB =
+              (b.data() as Map<String, dynamic>)['uploadedAt'] as Timestamp?;
 
           if (timeA == null || timeB == null) return 0;
           return timeB.compareTo(timeA);

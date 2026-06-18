@@ -421,13 +421,43 @@ class _HomePageFEState extends State<HomePageFE>
                                     ),
                                   ),
                                   const SizedBox(height: 10),
-                                  const Text(
-                                    "Menu",
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                                  StreamBuilder<
+                                      DocumentSnapshot<Map<String, dynamic>>>(
+                                    stream: FirebaseFirestore.instance
+                                        .collection('users')
+                                        .doc(FirebaseAuth
+                                            .instance.currentUser!.uid)
+                                        .snapshots(),
+                                    builder: (context, snapshot) {
+                                      if (snapshot.hasError) {
+                                        return const Text(
+                                          'Menu',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        );
+                                      }
+                                      final username = snapshot.data
+                                          ?.data()?['username'] as String?;
+                                      final text =
+                                          (username == null || username.isEmpty)
+                                              ? 'Menu'
+                                              : username;
+                                      final hasData = snapshot.hasData &&
+                                          (snapshot.data?.data()?['username']
+                                                  as String?) !=
+                                              null;
+                                      return Text(
+                                        hasData ? text : 'Menu',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ],
                               ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'front-end/register_pageFE.dart';
+import 'home_page.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -10,6 +12,7 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
+  final usernameController = TextEditingController();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController =
@@ -19,8 +22,21 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _isConfirmPasswordVisible = false;
 
   Future<void> register() async {
-    if (passwordController.text.trim() !=
-        confirmPasswordController.text.trim()) {
+    final username = usernameController.text.trim();
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
+    final confirmPassword = confirmPasswordController.text.trim();
+
+    if (username.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Username is required.')),
+      );
+      return;
+    }
+
+    if (password != confirmPassword) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Passwords do not match!")),
       );
@@ -28,20 +44,46 @@ class _RegisterPageState extends State<RegisterPage> {
     }
 
     try {
-      UserCredential user =
+      final userCredential =
           await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: emailController.text.trim(),
-        password: passwordController.text.trim(),
+        email: email,
+        password: password,
       );
 
-      print('User registered: ${user.user!.uid}');
+      final user = userCredential.user;
+      if (user == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Registration Failed')),
+        );
+        return;
+      }
+
+      // Save username in Firestore for later display in the menu.
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        'uid': user.uid,
+        'username': username,
+        'email': email,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
 
       if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Registration successful. Please login.')),
+      );
+      // Go back to Login page after successful registration
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
+
+      final message = e.toString();
+      // Avoid showing huge internal Firebase exception strings to the user.
+      final friendly = message.contains('email-already-in-use')
+          ? 'This email is already registered. Please login.'
+          : 'Registration Failed';
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Registration Failed")),
+        SnackBar(content: Text(friendly)),
       );
     }
   }
@@ -64,6 +106,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   void dispose() {
+    usernameController.dispose();
     emailController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
@@ -73,6 +116,7 @@ class _RegisterPageState extends State<RegisterPage> {
   @override
   Widget build(BuildContext context) {
     return RegisterPageFE(
+      usernameController: usernameController,
       emailController: emailController,
       passwordController: passwordController,
       confirmPasswordController: confirmPasswordController,
