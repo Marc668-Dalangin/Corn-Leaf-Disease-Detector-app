@@ -5,6 +5,7 @@ class LoginPageFE extends StatefulWidget {
   final TextEditingController passwordController;
   final VoidCallback onLoginPressed;
   final VoidCallback onSignUpPressed;
+  final VoidCallback onForgotPasswordPressed;
 
   const LoginPageFE({
     super.key,
@@ -12,6 +13,7 @@ class LoginPageFE extends StatefulWidget {
     required this.passwordController,
     required this.onLoginPressed,
     required this.onSignUpPressed,
+    required this.onForgotPasswordPressed,
   });
 
   @override
@@ -26,11 +28,11 @@ class _LoginPageFEState extends State<LoginPageFE> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF3BA745),
+        backgroundColor: const Color(0xFF2F8A3A),
         elevation: 0,
         centerTitle: true,
         title: const Text(
-          "Corn Leaf Disease Detection",
+          "",
           style: TextStyle(
             color: Colors.white,
             fontSize: 18,
@@ -52,14 +54,14 @@ class _LoginPageFEState extends State<LoginPageFE> {
               Container(
                 width: 130,
                 height: 130,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF1E9B31),
-                  shape: BoxShape.circle,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E9B31).withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(24),
                 ),
                 child: const Icon(
-                  Icons.energy_savings_leaf_outlined,
-                  color: Colors.white,
-                  size: 90,
+                  Icons.eco,
+                  color: Color(0xFF1E9B31),
+                  size: 86,
                 ),
               ),
               const SizedBox(height: 25),
@@ -76,7 +78,7 @@ class _LoginPageFEState extends State<LoginPageFE> {
               ),
               const SizedBox(height: 8),
               const Text(
-                "Loagin to Continue",
+                "Login to Continue",
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
@@ -86,18 +88,20 @@ class _LoginPageFEState extends State<LoginPageFE> {
               const SizedBox(height: 40),
 
               // Email Field
-              _buildTextField(
+              _buildLabeledTextField(
+                labelText: "Email",
                 controller: widget.emailController,
-                hintText: "Email",
+                hintText: "Enter your Email",
                 icon: Icons.mail_outline,
                 obscureText: false,
               ),
               const SizedBox(height: 20),
 
               // Password Field
-              _buildTextField(
+              _buildLabeledTextField(
+                labelText: "Password",
                 controller: widget.passwordController,
-                hintText: "Password",
+                hintText: "Enter your Password",
                 icon: Icons.lock_outline,
                 obscureText: _obscurePassword,
                 suffixIcon: IconButton(
@@ -112,7 +116,24 @@ class _LoginPageFEState extends State<LoginPageFE> {
                   ),
                 ),
               ),
-              const SizedBox(height: 35),
+
+              // Forgot password
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: widget.onForgotPasswordPressed,
+                  child: const Text(
+                    'Forgot Password?',
+                    style: TextStyle(
+                      color: Color(0xFF2F7F39),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
 
               // Login Button
               SizedBox(
@@ -121,7 +142,7 @@ class _LoginPageFEState extends State<LoginPageFE> {
                 child: ElevatedButton(
                   onPressed: widget.onLoginPressed,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF3BA745),
+                    backgroundColor: const Color(0xFF2F7F39),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(15),
                     ),
@@ -189,7 +210,7 @@ class _LoginPageFEState extends State<LoginPageFE> {
                     child: const Text(
                       "Sign Up >",
                       style: TextStyle(
-                        color: Color(0xFF3BA745),
+                        color: Color(0xFF2F7F39),
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
@@ -244,6 +265,37 @@ class _LoginPageFEState extends State<LoginPageFE> {
           contentPadding: const EdgeInsets.symmetric(vertical: 20),
         ),
       ),
+    );
+  }
+
+  Widget _buildLabeledTextField({
+    required String labelText,
+    required TextEditingController controller,
+    required String hintText,
+    required IconData icon,
+    required bool obscureText,
+    Widget? suffixIcon,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          labelText,
+          style: TextStyle(
+            color: Colors.grey.shade600,
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
+          ),
+        ),
+        const SizedBox(height: 6),
+        _buildTextField(
+          controller: controller,
+          hintText: hintText,
+          icon: icon,
+          obscureText: obscureText,
+          suffixIcon: suffixIcon,
+        ),
+      ],
     );
   }
 }

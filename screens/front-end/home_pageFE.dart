@@ -242,7 +242,7 @@ class _HomePageFEState extends State<HomePageFE>
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF3BA745),
+        backgroundColor: const Color(0xFF2F7F39),
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
@@ -250,7 +250,7 @@ class _HomePageFEState extends State<HomePageFE>
           onPressed: _openDrawer,
         ),
         title: const Text(
-          "Corn Leaf Detection",
+          "",
           style: TextStyle(
             color: Colors.white,
             fontSize: 18,
@@ -272,13 +272,13 @@ class _HomePageFEState extends State<HomePageFE>
                   Container(
                     width: 130,
                     height: 130,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF1E9B31),
-                      shape: BoxShape.circle,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E9B31).withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(24),
                     ),
                     child: const Icon(
-                      Icons.energy_savings_leaf_outlined,
-                      color: Colors.white,
+                      Icons.eco,
+                      color: Color(0xFF1E9B31),
                       size: 90,
                     ),
                   ),
@@ -406,7 +406,7 @@ class _HomePageFEState extends State<HomePageFE>
                                 right: 20,
                               ),
                               decoration: const BoxDecoration(
-                                color: Color(0xFF3BA745),
+                                color: Color(0xFF2F7F39),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -492,7 +492,7 @@ class _HomePageFEState extends State<HomePageFE>
                           width: 28,
                           height: 60,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF3BA745),
+                            color: const Color(0xFF2F7F39),
                             borderRadius: const BorderRadius.only(
                               topRight: Radius.circular(10),
                               bottomRight: Radius.circular(10),

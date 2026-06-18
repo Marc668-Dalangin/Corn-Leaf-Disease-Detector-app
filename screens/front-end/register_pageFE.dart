@@ -32,11 +32,11 @@ class RegisterPageFE extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF3BA745),
+        backgroundColor: const Color(0xFF2F7F39),
         elevation: 0,
         centerTitle: true,
         title: const Text(
-          "Corn Leaf Disease Detection",
+          "",
           style: TextStyle(
             color: Colors.white,
             fontSize: 18,
@@ -60,13 +60,13 @@ class RegisterPageFE extends StatelessWidget {
               Container(
                 width: 100,
                 height: 100,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF1E9B31),
-                  shape: BoxShape.circle,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E9B31).withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(24),
                 ),
                 child: const Icon(
-                  Icons.energy_savings_leaf_outlined,
-                  color: Colors.white,
+                  Icons.eco,
+                  color: Color(0xFF1E9B31),
                   size: 70,
                 ),
               ),
@@ -92,23 +92,27 @@ class RegisterPageFE extends StatelessWidget {
               ),
               const SizedBox(height: 35),
 
-              _buildTextField(
+              _buildLabeledTextField(
+                labelText: "Username",
                 controller: usernameController,
-                hintText: "Username",
+                hintText: "Enter your Username",
                 icon: Icons.person_outline,
               ),
+
               const SizedBox(height: 20),
 
-              _buildTextField(
+              _buildLabeledTextField(
+                labelText: "Email",
                 controller: emailController,
-                hintText: "Email",
+                hintText: "Enter your Email",
                 icon: Icons.mail_outline,
               ),
               const SizedBox(height: 20),
 
-              _buildTextField(
+              _buildLabeledTextField(
+                labelText: "Password",
                 controller: passwordController,
-                hintText: "Password",
+                hintText: "Enter your Password",
                 icon: Icons.lock_outline,
                 isPasswordField: true,
                 isVisible: isPasswordVisible,
@@ -116,9 +120,10 @@ class RegisterPageFE extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              _buildTextField(
+              _buildLabeledTextField(
+                labelText: "Confirm Password",
                 controller: confirmPasswordController,
-                hintText: "Confirm Password",
+                hintText: "Enter your Confirm Password",
                 icon: Icons.lock_outline,
                 isPasswordField: true,
                 isVisible: isConfirmPasswordVisible,
@@ -132,7 +137,7 @@ class RegisterPageFE extends StatelessWidget {
                 child: ElevatedButton(
                   onPressed: onRegisterPressed,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF3BA745),
+                    backgroundColor: const Color(0xFF2F7F39),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(15),
                     ),
@@ -200,7 +205,7 @@ class RegisterPageFE extends StatelessWidget {
                     child: const Text(
                       "Login >",
                       style: TextStyle(
-                        color: Color(0xFF3BA745),
+                        color: Color(0xFF2F7F39),
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
@@ -264,6 +269,39 @@ class RegisterPageFE extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(vertical: 20),
         ),
       ),
+    );
+  }
+
+  Widget _buildLabeledTextField({
+    required String labelText,
+    required TextEditingController controller,
+    required String hintText,
+    required IconData icon,
+    bool isPasswordField = false,
+    bool isVisible = false,
+    VoidCallback? onToggleVisibility,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          labelText,
+          style: TextStyle(
+            color: Colors.grey.shade600,
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
+          ),
+        ),
+        const SizedBox(height: 6),
+        _buildTextField(
+          controller: controller,
+          hintText: hintText,
+          icon: icon,
+          isPasswordField: isPasswordField,
+          isVisible: isVisible,
+          onToggleVisibility: onToggleVisibility,
+        ),
+      ],
     );
   }
 }
