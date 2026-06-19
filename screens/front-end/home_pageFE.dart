@@ -159,6 +159,7 @@ class _HomePageFEState extends State<HomePageFE>
     'Corn Health',
     'Corn Northern Leaf Blight',
     'Corn Southern Leaf Blight',
+    'Mosaic',
   ];
 
   String _randomDisease() {

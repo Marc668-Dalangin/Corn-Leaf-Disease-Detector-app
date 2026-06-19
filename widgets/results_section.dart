@@ -15,6 +15,27 @@ class _ResultsSectionState extends State<ResultsSection> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
+  // Track expanded panels per result item, so each card can show References independently.
+  final Set<String> _expandedResultIds = <String>{};
+
+  void _toggleExpanded(String resultId) {
+    setState(() {
+      if (_expandedResultIds.contains(resultId)) {
+        _expandedResultIds.remove(resultId);
+      } else {
+        _expandedResultIds.add(resultId);
+      }
+    });
+  }
+
+  void _showPdfNotImplementedSnackBar() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+          content: Text('Save as PDF is not implemented (front-end only).')),
+    );
+  }
+
   Future<void> _deleteResult(String docId) async {
     final user = _auth.currentUser;
     if (user == null) {
@@ -191,69 +212,98 @@ class _ResultsSectionState extends State<ResultsSection> {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => AnalysisDescriptionPage(
-                              diseaseName: diseaseName,
-                            ),
+                    child: Column(
+                      children: [
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
                           ),
-                        );
-                      },
-                      leading: Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF3BA745),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          Icons.eco,
-                          color: Colors.white,
-                          size: 28,
-                        ),
-                      ),
-                      title: Text(
-                        diseaseName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                          color: Colors.black,
-                        ),
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: 4),
-                          Text(
-                            formattedDate,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey[600],
-                            ),
-                          ),
-                          if (imageName.isNotEmpty)
-                            Text(
-                              imageName,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.grey[500],
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => AnalysisDescriptionPage(
+                                  diseaseName: diseaseName,
+                                ),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            );
+                          },
+                          leading: Container(
+                            width: 50,
+                            height: 50,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF3BA745),
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                        ],
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline,
-                            color: Colors.red, size: 20),
-                        onPressed: () => _deleteResult(result.id),
-                      ),
+                            child: const Icon(
+                              Icons.eco,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                          ),
+                          title: Text(
+                            diseaseName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: Colors.black,
+                            ),
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 4),
+                              Text(
+                                formattedDate,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                              if (imageName.isNotEmpty)
+                                Text(
+                                  imageName,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey[500],
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ],
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline,
+                                color: Colors.red, size: 20),
+                            onPressed: () => _deleteResult(result.id),
+                          ),
+                        ),
+
+                        // Saved diseases panel (front-end only UI)
+                        if (_expandedResultIds.contains(result.id))
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 6),
+
+                                const SizedBox(height: 10),
+                                // Front-end-only UI: show references hint based on disease name.
+                                Text(
+                                  diseaseName == 'Mosaic'
+                                      ? 'Mosaic References (front-end UI stub):\n- http://pvo.bio-mirror.cn/descr770.htm'
+                                      : '',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey[600],
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 );
