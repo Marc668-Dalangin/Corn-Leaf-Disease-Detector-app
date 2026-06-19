@@ -27,14 +27,14 @@ class ForgotPasswordPageFE extends StatefulWidget {
 class _ForgotPasswordPageFEState extends State<ForgotPasswordPageFE> {
   bool _isSending = false;
 
-  bool _showSuccess = false;
+  final bool _showSuccess = false;
 
   void _goBackToLogin() {
     widget.onBackToLogin();
   }
 
   bool _confirmationStep = false;
-  bool _isVerifying = false;
+  final bool _isVerifying = false;
 
   @override
   Widget build(BuildContext context) {
@@ -288,7 +288,10 @@ class _ForgotPasswordPageFEState extends State<ForgotPasswordPageFE> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(15),
-        // no shadows
+        border: Border.all(
+          color: Colors.black,
+          width: 1,
+        ),
       ),
       child: TextField(
         controller: controller,

@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../screens/analysis_description_page.dart';
+
 class ResultsSection extends StatefulWidget {
   const ResultsSection({super.key});
 
@@ -194,6 +196,15 @@ class _ResultsSectionState extends State<ResultsSection> {
                         horizontal: 16,
                         vertical: 12,
                       ),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => AnalysisDescriptionPage(
+                              diseaseName: diseaseName,
+                            ),
+                          ),
+                        );
+                      },
                       leading: Container(
                         width: 50,
                         height: 50,
