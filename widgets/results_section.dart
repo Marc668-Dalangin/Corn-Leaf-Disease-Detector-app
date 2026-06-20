@@ -77,6 +77,32 @@ class _ResultsSectionState extends State<ResultsSection> {
     }
   }
 
+  Future<void> _confirmAndDeleteResult(String docId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('Confirmation of Deletion'),
+          content: const Text('Are you sure you want to delete this result?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('No'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Yes'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      await _deleteResult(docId);
+    }
+  }
+
   String _formatDateTime(DateTime dateTime) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -275,7 +301,7 @@ class _ResultsSectionState extends State<ResultsSection> {
                           trailing: IconButton(
                             icon: const Icon(Icons.delete_outline,
                                 color: Colors.red, size: 20),
-                            onPressed: () => _deleteResult(result.id),
+                            onPressed: () => _confirmAndDeleteResult(result.id),
                           ),
                         ),
 
