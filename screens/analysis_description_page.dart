@@ -64,15 +64,7 @@ class AnalysisDescriptionPage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            Text(
-              _getDiseaseDescription(diseaseName),
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: Colors.black.withOpacity(0.75),
-                height: 1.4,
-              ),
-            ),
+            _buildDescriptionRichText(_getDiseaseDescription(diseaseName)),
             const SizedBox(height: 20),
             SizedBox(
               height: 48,
@@ -106,6 +98,84 @@ class AnalysisDescriptionPage extends StatelessWidget {
     );
   }
 
+  RichText _buildDescriptionRichText(String description) {
+    const baseStyle = TextStyle(
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+      height: 1.4,
+    );
+
+    // Keep exact spacing/line breaks by splitting on the same '\n' used in the source strings.
+    final lines = description.split('\n');
+
+    final children = <TextSpan>[];
+    for (int i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      const headerText = 'Characteristic Symptoms:';
+      const conditionsHeaderText = 'Conditions for Disease Development:';
+      const managementHeaderText = 'Management and Control:';
+      const referencesHeaderText = 'References';
+
+      if (line == headerText) {
+        children.add(
+          TextSpan(
+            text: 'Characteristics Symptoms:',
+            style: baseStyle.copyWith(
+              color: Colors.black.withOpacity(0.75),
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        );
+      } else if (line == conditionsHeaderText) {
+        children.add(
+          TextSpan(
+            text: 'Conditions for Disease Development:',
+            style: baseStyle.copyWith(
+              color: Colors.black.withOpacity(0.75),
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        );
+      } else if (line == managementHeaderText) {
+        children.add(
+          TextSpan(
+            text: 'Management and Control:',
+            style: baseStyle.copyWith(
+              color: Colors.black.withOpacity(0.75),
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        );
+      } else if (line == referencesHeaderText) {
+        children.add(
+          TextSpan(
+            text: 'References:',
+            style: baseStyle.copyWith(
+              color: Colors.black.withOpacity(0.75),
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        );
+      } else {
+        children.add(TextSpan(
+          text: line,
+          style: baseStyle.copyWith(color: Colors.black.withOpacity(0.75)),
+        ));
+      }
+
+      if (i < lines.length - 1) {
+        children.add(const TextSpan(text: '\n'));
+      }
+    }
+
+    return RichText(
+      text: TextSpan(
+        style: baseStyle.copyWith(color: Colors.black.withOpacity(0.75)),
+        children: children,
+      ),
+    );
+  }
+
   String _getDiseaseDescription(String name) {
     switch (name) {
       case 'Corn Common Rust':
@@ -121,27 +191,7 @@ class AnalysisDescriptionPage extends StatelessWidget {
         return '''Southern Corn Leaf Blight:\n\nCharacteristic Symptoms:\n- Symptoms of southern corn leaf blight depends on what race of the pathogen is present.\n- Race 0 is common in sub-tropical and tropical areas.\n- Spots of Race O are tan in color with brown borders.\n- Lesions begin as small, diamond-shaped lesions and elongate within the veins to become larger and rectangular.\n- Race O's lesions remain within the leaves of the maize plant.\n- Lesion size ranges from 2 to 6 millimeters wide and 3 to 22 millimeters long.\n\nConditions for Disease Development:\n- The fungus overwinters in corn debris and on seed.\n- Wind and splashing water spread the spores rapidly in the field under ideal conditions.\n- SCLB disease is prevalent in hot and humid corn growing areas.\n- B. polaris requires slightly higher temperatures for infection than H. turcicum\n\nManagement and Control:\n- Use resistant varieties, if available.\n- Crop rotate with non-host to reduce corn residues and disease inoculum.\n- Apply fungicides such as pyraclostrobin+dimetomorph (e.g. Cabrio®), azoxystrobin (e.g. Amistar®) or propiconazole (e.g. Bumper®, Tranzole ®).\n\nReferences:\nhttps://en.wikipedia.org/wiki/Southern_corn_leaf_blight\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
 
       case 'Mosaic':
-        return '''Mosaic:
-
-Characteristic Symptoms:
-- Infected plants show mosaic pattern in the leaves consisting of broken linear stripes between the veins, necrosis or ring spots.
-- Stunting of plants will occur most often.
-
-Conditions for Disease Development:
-- The disease is transmitted mechanically, by corn aphids and by seeds.
-- Johnson grass, sorghum and sugarcane are the major perennial hosts of the virus.
-
-Management and Control:
-- Use of resistant varieties, if available.
-- Remove infected plants as early as symptoms are observed to minimize spread.
-- Use reflective mulches to minimize aphid populations.
-- Eradicate weed hosts.
-- Control aphid population by spraying insecticides such as methomyl (e.g. Lannate®, Wildkid®, Scorpio®), thiomethoxam (e.g. Actara®), acephate (e.g.Acetam®, Compete®), chlorphenapyr (e.g. Kotasu®), penthoate (Pennant®, Videx®) or thiamethoxam+chlorantraniliprole (e.g. Voliam Flexi®).
-
-References
-http://pvo.bio-mirror.cn/descr770.htm
-Johnson, H. JR., Hall, D.H, Claxton, W and Ishishaka, 1972. W. Sugarcane Mosaic Virus Tolerance in Sweetcorn. California Agriculture, October, 1972.
-The CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
+        return '''Mosaic:\n\nCharacteristic Symptoms:\n- Infected plants show mosaic pattern in the leaves consisting of broken linear stripes between the veins, necrosis or ring spots.\n- Stunting of plants will occur most often.\n\nConditions for Disease Development:\n- The disease is transmitted mechanically, by corn aphids and by seeds.\n- Johnson grass, sorghum and sugarcane are the major perennial hosts of the virus.\n\nManagement and Control:\n- Use of resistant varieties, if available.\n- Remove infected plants as early as symptoms are observed to minimize spread.\n- Use reflective mulches to minimize aphid populations.\n- Eradicate weed hosts.\n- Control aphid population by spraying insecticides such as methomyl (e.g. Lannate®, Wildkid®, Scorpio®), thiomethoxam (e.g. Actara®), acephate (e.g.Acetam®, Compete®), chlorphenapyr (e.g. Kotasu®), penthoate (Pennant®, Videx®) or thiamethoxam+chlorantraniliprole (e.g. Voliam Flexi®).\n\nReferences\nhttp://pvo.bio-mirror.cn/descr770.htm\nJohnson, H. JR., Hall, D.H, Claxton, W and Ishishaka, 1972. W. Sugarcane Mosaic Virus Tolerance in Sweetcorn. California Agriculture, October, 1972.\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
 
       case 'Corn Health':
         return 'Corn Health: (No description available in description.md for this key.)';

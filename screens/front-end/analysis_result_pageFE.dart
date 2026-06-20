@@ -194,8 +194,13 @@ class AnalysisResultPageFE extends StatelessWidget {
     );
   }
 
-  /// Renders the disease description text.
-  /// Requirement: do NOT bold the disease name or the listed section headers.
+  /// Bold only these section headers in the rich text:
+  /// - Characteristics Symptoms
+  /// - Symptoms
+  /// - Conditions for Disease Development
+  /// - Management and Control
+  /// - References
+  /// Keep the rest of the text (including colons) unchanged.
   Widget _buildRichDiseaseText(String text) {
     final bodyStyle = TextStyle(
       fontSize: 13.5,
@@ -204,18 +209,45 @@ class AnalysisResultPageFE extends StatelessWidget {
       height: 1.4,
     );
 
-    // Split by blank lines to preserve the spacing between sections.
-    final sections = text.split('\n\n');
+    const headerStyle = TextStyle(
+      fontSize: 13.5,
+      fontWeight: FontWeight.w900,
+      color: Colors.black87,
+      height: 1.4,
+    );
 
+    const headersToBold = {
+      'Characteristic Symptoms',
+      'Symptoms',
+      'Conditions for Disease Development',
+      'Management and Control',
+      'References',
+    };
+
+    final sections = text.split('\n\n');
     final spans = <InlineSpan>[];
 
     for (int s = 0; s < sections.length; s++) {
       final lines = sections[s].split('\n');
       for (int i = 0; i < lines.length; i++) {
         final line = lines[i];
-        if (line.isNotEmpty) {
+        if (line.isEmpty) continue;
+
+        final trimmed = line.trim();
+        final colonIndex = trimmed.indexOf(':');
+
+        // base = header text without ':' (if present)
+        final base =
+            colonIndex >= 0 ? trimmed.substring(0, colonIndex).trim() : trimmed;
+
+        if (headersToBold.contains(base)) {
+          // Preserve colon and any trailing text exactly as in the original line.
+          spans.add(TextSpan(
+              text: line.substring(0, trimmed.length), style: headerStyle));
+        } else {
           spans.add(TextSpan(text: line, style: bodyStyle));
         }
+
         if (i < lines.length - 1) {
           spans.add(const TextSpan(text: '\n'));
         }
@@ -226,10 +258,7 @@ class AnalysisResultPageFE extends StatelessWidget {
       }
     }
 
-    return RichText(
-      textAlign: TextAlign.start,
-      text: TextSpan(children: spans),
-    );
+    return RichText(text: TextSpan(children: spans));
   }
 
   String _getDiseaseDescription(String name) {
@@ -243,27 +272,7 @@ class AnalysisResultPageFE extends StatelessWidget {
       case 'Corn Southern Leaf Blight':
         return '''Southern Corn Leaf Blight:\n\nCharacteristic Symptoms:\n- Symptoms of southern corn leaf blight depends on what race of the pathogen is present.\n- Race 0 is common in sub-tropical and tropical areas.\n- Spots of Race 0 are tan in color with brown borders.\n- Lesions begin as small, diamond-shaped lesions and elongate within the veins to become larger and rectangular.\n- Race 0's lesions remain within the leaves of the maize plant.\n- Lesion size ranges from 2 to 6 millimeters wide and 3 to 22 millimeters long.\n\nConditions for Disease Development:\n- The fungus overwinters in corn debris and on seed.\n- Wind and splashing water spread the spores rapidly in the field under ideal conditions.\n- SCLB disease is prevalent in hot and humid corn growing areas.\n- B. polaris requires slightly higher temperatures for infection than H. turcicum.\n\nManagement and Control:\n- Use resistant varieties, if available.\n- Crop rotate with non-host to reduce corn residues and disease inoculum.\n- Apply fungicides such as pyraclostrobin+dimetomorph (e.g. Cabrio®), azoxystrobin (e.g. Amistar®) or propiconazole (e.g. Bumper®, Tranzole ®).\n\nReferences:\nhttps://en.wikipedia.org/wiki/Southern_corn_leaf_blight\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
       case 'Mosaic':
-        return '''Mosaic:
-
-Characteristic Symptoms:
-- Infected plants show mosaic pattern in the leaves consisting of broken linear stripes between the veins, necrosis or ring spots.
-- Stunting of plants will occur most often.
-
-Conditions for Disease Development:
-- The disease is transmitted mechanically, by corn aphids and by seeds.
-- Johnson grass, sorghum and sugarcane are the major perennial hosts of the virus.
-
-Management and Control:
-- Use of resistant varieties, if available.
-- Remove infected plants as early as symptoms are observed to minimize spread.
-- Use reflective mulches to minimize aphid populations.
-- Eradicate weed hosts.
-- Control aphid population by spraying insecticides such as methomyl (e.g. Lannate®, Wildkid®, Scorpio®), thiomethoxam (e.g. Actara®), acephate (e.g.Acetam®, Compete®), chlorphenapyr (e.g. Kotasu®), penthoate (Pennant®, Videx®) or thiamethoxam+chlorantraniliprole (e.g. Voliam Flexi®).
-
-References
-http://pvo.bio-mirror.cn/descr770.htm
-Johnson, H. JR., Hall, D.H, Claxton, W and Ishishaka, 1972. W. Sugarcane Mosaic Virus Tolerance in Sweetcorn. California Agriculture, October, 1972.
-The CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
+        return '''Mosaic:\n\nCharacteristic Symptoms:\n- Infected plants show mosaic pattern in the leaves consisting of broken linear stripes between the veins, necrosis or ring spots.\n- Stunting of plants will occur most often.\n\nConditions for Disease Development:\n- The disease is transmitted mechanically, by corn aphids and by seeds.\n- Johnson grass, sorghum and sugarcane are the major perennial hosts of the virus.\n\nManagement and Control:\n- Use of resistant varieties, if available.\n- Remove infected plants as early as symptoms are observed to minimize spread.\n- Use reflective mulches to minimize aphid populations.\n- Eradicate weed hosts.\n- Control aphid population by spraying insecticides such as methomyl (e.g. Lannate®, Wildkid®, Scorpio®), thiomethoxam (e.g. Actara®), acephate (e.g.Acetam®, Compete®), chlorphenapyr (e.g. Kotasu®), penthoate (Pennant®, Videx®) or thiamethoxam+chlorantraniliprole (e.g. Voliam Flexi®).\n\nReferences\nhttp://pvo.bio-mirror.cn/descr770.htm\nJohnson, H. JR., Hall, D.H, Claxton, W and Ishishaka, 1972. W. Sugarcane Mosaic Virus Tolerance in Sweetcorn. California Agriculture, October, 1972.\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
       case 'Corn Health':
         return 'Corn Health: (No description available in description.md for this key.)';
       default:
