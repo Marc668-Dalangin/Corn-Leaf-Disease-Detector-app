@@ -1,19 +1,22 @@
 import 'dart:io';
+
 import 'dart:math';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 
 import '../../widgets/camera_button.dart';
+
 import '../../widgets/image_display.dart';
 import '../../widgets/upload_button.dart';
 import '../../widgets/results_section.dart';
 
 import 'analysis_result_pageFE.dart';
 import '../login_page.dart';
+
+import '../../storage/offline_analysis_storage.dart';
+import '../../storage/offline_image_store.dart';
 
 class HomePageFE extends StatefulWidget {
   const HomePageFE({super.key});
@@ -78,10 +81,10 @@ class _HomePageFEState extends State<HomePageFE>
     // No ML/image processing pipeline: always accept the selected image.
 
     if (mounted) {
-      await _saveAnalysisResultToFirebase(
-          selectedImageFile, predicted, confidence);
+      await _saveAnalysisResultToJson(selectedImageFile, predicted, confidence);
 
       if (!mounted) return;
+
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => AnalysisResultPageFE(
@@ -90,7 +93,7 @@ class _HomePageFEState extends State<HomePageFE>
             onAnalyzedAnotherImage: _resetToHome,
             onBackToHome: _resetToHome,
             onSaveResult: () async {
-              await _saveAnalysisResultToFirebase(
+              await _saveAnalysisResultToJson(
                   selectedImageFile, predicted, confidence);
             },
           ),
@@ -99,87 +102,43 @@ class _HomePageFEState extends State<HomePageFE>
     }
   }
 
-  Future<void> _saveAnalysisResultToFirebase(
+  Future<void> _saveAnalysisResultToJson(
       File imageFile, String diseaseName, double confidence) async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please login to save results.')),
+      );
+      return;
+    }
+
+    final uid = user.uid;
+
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) {
-        if (!mounted) return;
+      final localImagePath = await OfflineImageStore.instance
+          .saveImageFile(sourceImage: imageFile, uid: uid);
+
+      await OfflineAnalysisStorage.instance.insertPending(
+        uid: uid,
+        diseaseName: diseaseName,
+        confidence: confidence,
+        localImagePath: localImagePath,
+      );
+
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please login to save results.')),
+          const SnackBar(content: Text('Saved locally (JSON).')),
         );
-        return;
       }
-
-      final uid = user.uid;
-      final imageName = Uri.file(imageFile.path).pathSegments.last;
-
-      // Helpful debug output for diagnosing Firestore failures.
-      debugPrint(
-        'Saving analysis result: uid=$uid diseaseName=$diseaseName confidence=$confidence imageName=$imageName',
-      );
-
-      // Upload image to Firebase Storage so the saved result can show the image later.
-      // Avoids: firebase_storage/object-not-found by using putFile + metadata + downloadURL retry.
-      final storage = FirebaseStorage.instance;
-      final safeImageName = Uri.file(imageFile.path).pathSegments.last;
-      final storagePath = 'analysis_results/$uid/$safeImageName';
-      final ref = storage.ref(storagePath);
-
-      String? downloadUrl;
-      bool imageUploadFailed = true;
-      final imageStoragePath =
-          storagePath; // e.g. analysis_results/{uid}/{imageName}
-
-      // Upload image, but NEVER allow storage failures to cancel Firestore write.
-      try {
-        // Use putFile so the storage SDK commits properly from a filesystem source.
-        final uploadTask = ref.putFile(imageFile);
-        await uploadTask;
-
-        // Retry downloadURL acquisition.
-        for (int attempt = 0; attempt < 5; attempt++) {
-          try {
-            downloadUrl = await ref.getDownloadURL();
-            break;
-          } catch (_) {
-            await Future<void>.delayed(const Duration(milliseconds: 300));
-          }
-        }
-
-        // Mark failure if we still couldn't obtain a download URL.
-        imageUploadFailed = downloadUrl == null;
-      } catch (e) {
-        imageUploadFailed = true;
-        debugPrint('Storage upload failed (will still save Firestore): $e');
+    } catch (e) {
+      debugPrint('Failed to store offline result: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to save result locally: $e')),
+        );
       }
-
-      // Always persist an image field so the detail page can render it.
-      // Prefer imageUrl; also store imageStoragePath for future backfill.
-      await FirebaseFirestore.instance.collection('analysis_results').add({
-        'uid': uid,
-        'diseaseName': diseaseName,
-        'confidence': confidence.toDouble(),
-        'imageName': imageName,
-        'imageUrl': downloadUrl,
-        'imageStoragePath': imageStoragePath,
-        'imageUploadFailed': imageUploadFailed,
-        'uploadedAt': FieldValue.serverTimestamp(),
-      });
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Saved to Firestore.')),
-      );
-    } catch (error, stackTrace) {
-      debugPrint('Failed to save result to Firestore: $error');
-      debugPrintStack(stackTrace: stackTrace);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to save result: $error'),
-        ),
-      );
     }
   }
 
@@ -472,43 +431,13 @@ class _HomePageFEState extends State<HomePageFE>
                                     ),
                                   ),
                                   const SizedBox(height: 10),
-                                  StreamBuilder<
-                                      DocumentSnapshot<Map<String, dynamic>>>(
-                                    stream: FirebaseFirestore.instance
-                                        .collection('users')
-                                        .doc(FirebaseAuth
-                                            .instance.currentUser!.uid)
-                                        .snapshots(),
-                                    builder: (context, snapshot) {
-                                      if (snapshot.hasError) {
-                                        return const Text(
-                                          'Menu',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        );
-                                      }
-                                      final username = snapshot.data
-                                          ?.data()?['username'] as String?;
-                                      final text =
-                                          (username == null || username.isEmpty)
-                                              ? 'Menu'
-                                              : username;
-                                      final hasData = snapshot.hasData &&
-                                          (snapshot.data?.data()?['username']
-                                                  as String?) !=
-                                              null;
-                                      return Text(
-                                        hasData ? text : 'Menu',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      );
-                                    },
+                                  const Text(
+                                    'Menu',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                 ],
                               ),

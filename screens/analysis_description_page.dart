@@ -1,16 +1,23 @@
+import 'dart:io';
+
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 class AnalysisDescriptionPage extends StatelessWidget {
   final String diseaseName;
 
-  /// Uploaded image reference for the saved result.
-  /// Store this as an image URL (or Storage download URL).
+  /// Uploaded image URL for online results.
   final String? imageUrl;
+
+  /// Local image path for offline results.
+  final String? localImagePath;
 
   const AnalysisDescriptionPage({
     super.key,
     required this.diseaseName,
     this.imageUrl,
+    this.localImagePath,
   });
 
   @override
@@ -41,10 +48,22 @@ class AnalysisDescriptionPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Only show an image if the caller provides a real image URL.
-            // (Your Firestore currently stores only `imageName`, so without a
-            // retrievable URL this will correctly show no image rather than broken ones.)
-            if (imageUrl != null)
+            if (localImagePath != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(
+                  File(localImagePath!),
+                  fit: BoxFit.cover,
+                  height: 220,
+                  errorBuilder: (context, error, stackTrace) {
+                    return const SizedBox(
+                      height: 220,
+                      child: Center(child: Icon(Icons.broken_image)),
+                    );
+                  },
+                ),
+              )
+            else if (imageUrl != null)
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: Image.network(
@@ -59,7 +78,8 @@ class AnalysisDescriptionPage extends StatelessWidget {
                   },
                 ),
               ),
-            if (imageUrl != null) const SizedBox(height: 16),
+            if (localImagePath != null || imageUrl != null)
+              const SizedBox(height: 16),
             const Divider(thickness: 1, color: Colors.black12),
             const SizedBox(height: 12),
             const Text(

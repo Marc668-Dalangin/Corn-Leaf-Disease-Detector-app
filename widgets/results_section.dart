@@ -1,9 +1,11 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:io';
+
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 
 import '../screens/analysis_description_page.dart';
+import '../storage/offline_analysis_storage.dart';
+import '../storage/offline_analysis_storage_model.dart';
 
 class ResultsSection extends StatefulWidget {
   const ResultsSection({super.key});
@@ -13,13 +15,12 @@ class ResultsSection extends StatefulWidget {
 }
 
 class _ResultsSectionState extends State<ResultsSection> {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // Track expanded panels per result item, so each card can show References independently.
-  final Set<String> _expandedResultIds = <String>{};
+  // Track expanded panels per result item.
+  final Set<int> _expandedResultIds = <int>{};
 
-  void _toggleExpanded(String resultId) {
+  void _toggleExpanded(int resultId) {
     setState(() {
       if (_expandedResultIds.contains(resultId)) {
         _expandedResultIds.remove(resultId);
@@ -29,43 +30,9 @@ class _ResultsSectionState extends State<ResultsSection> {
     });
   }
 
-  void _showPdfNotImplementedSnackBar() {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-          content: Text('Save as PDF is not implemented (front-end only).')),
-    );
-  }
-
-  Future<void> _deleteResult(String docId) async {
-    final user = _auth.currentUser;
-    if (user == null) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please login to delete results.')),
-      );
-      return;
-    }
-
+  Future<void> _deleteResult(int id) async {
     try {
-      final docRef = _firestore.collection('analysis_results').doc(docId);
-
-      // Ownership guard (prevents unnecessary permission-denied calls)
-      final snap = await docRef.get();
-      final data = snap.data();
-
-      final ownerUid = data?['uid'] as String?;
-      if (ownerUid == null || ownerUid != user.uid) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('You can only delete your own results.')),
-        );
-        return;
-      }
-
-      await docRef.delete();
-
+      await OfflineAnalysisStorage.instance.delete(id);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Result deleted successfully')),
@@ -78,7 +45,7 @@ class _ResultsSectionState extends State<ResultsSection> {
     }
   }
 
-  Future<void> _confirmAndDeleteResult(String docId) async {
+  Future<void> _confirmAndDeleteResult(int id) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) {
@@ -100,7 +67,7 @@ class _ResultsSectionState extends State<ResultsSection> {
     );
 
     if (confirmed == true) {
-      await _deleteResult(docId);
+      await _deleteResult(id);
     }
   }
 
@@ -141,6 +108,16 @@ class _ResultsSectionState extends State<ResultsSection> {
     return '$dayPart - $hour:$minute $period';
   }
 
+  Future<List<OfflineAnalysisRecord>> _loadResultsForUser() async {
+    final user = _auth.currentUser;
+    if (user == null) return <OfflineAnalysisRecord>[];
+
+    final results =
+        await OfflineAnalysisStorage.instance.getByUid(uid: user.uid);
+    results.sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
+    return results;
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = _auth.currentUser;
@@ -148,11 +125,8 @@ class _ResultsSectionState extends State<ResultsSection> {
       return const SizedBox.shrink();
     }
 
-    return StreamBuilder<QuerySnapshot>(
-      stream: _firestore
-          .collection('analysis_results')
-          .where('uid', isEqualTo: user.uid)
-          .snapshots(),
+    return FutureBuilder<List<OfflineAnalysisRecord>>(
+      future: _loadResultsForUser(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -174,8 +148,7 @@ class _ResultsSectionState extends State<ResultsSection> {
           );
         }
 
-        var results = snapshot.data?.docs ?? [];
-
+        final results = snapshot.data ?? <OfflineAnalysisRecord>[];
         if (results.isEmpty) {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),
@@ -191,17 +164,6 @@ class _ResultsSectionState extends State<ResultsSection> {
             ),
           );
         }
-
-        // Sort results by uploadedAt in descending order
-        results.sort((a, b) {
-          final timeA =
-              (a.data() as Map<String, dynamic>)['uploadedAt'] as Timestamp?;
-          final timeB =
-              (b.data() as Map<String, dynamic>)['uploadedAt'] as Timestamp?;
-
-          if (timeA == null || timeB == null) return 0;
-          return timeB.compareTo(timeA);
-        });
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -221,16 +183,13 @@ class _ResultsSectionState extends State<ResultsSection> {
               physics: const NeverScrollableScrollPhysics(),
               itemCount: results.length,
               itemBuilder: (context, index) {
-                final result = results[index];
-                final data = result.data() as Map<String, dynamic>;
-                final diseaseName = data['diseaseName'] as String? ?? 'Unknown';
-                final uploadedAt = data['uploadedAt'] as Timestamp?;
-                final imageName = data['imageName'] as String? ?? '';
-                final imageUrl = data['imageUrl'] as String?;
-
-                final formattedDate = uploadedAt != null
-                    ? _formatDateTime(uploadedAt.toDate())
-                    : 'Unknown date';
+                final item = results[index];
+                final diseaseName = item.diseaseName;
+                final formattedDate = _formatDateTime(
+                  DateTime.fromMillisecondsSinceEpoch(item.createdAtMs),
+                );
+                final imageFileName =
+                    item.localImagePath.split(Platform.pathSeparator).last;
 
                 return Padding(
                   padding:
@@ -247,41 +206,12 @@ class _ResultsSectionState extends State<ResultsSection> {
                             horizontal: 16,
                             vertical: 12,
                           ),
-                          onTap: () async {
-                            String? resolvedImageUrl = imageUrl;
-
-                            // Prefer Firestore URL; otherwise backfill using either:
-                            // 1) imageStoragePath (new field), or
-                            // 2) analysis_results/{uid}/{imageName} (legacy).
-                            final imageStoragePath =
-                                data['imageStoragePath'] as String?;
-
-                            if (resolvedImageUrl == null) {
-                              try {
-                                if (imageStoragePath != null &&
-                                    imageStoragePath.isNotEmpty) {
-                                  resolvedImageUrl = await FirebaseStorage
-                                      .instance
-                                      .ref(imageStoragePath)
-                                      .getDownloadURL();
-                                } else if (imageName.isNotEmpty) {
-                                  // Legacy fallback path.
-                                  final storageRef = FirebaseStorage.instance.ref(
-                                      'analysis_results/${user.uid}/$imageName');
-                                  resolvedImageUrl =
-                                      await storageRef.getDownloadURL();
-                                }
-                              } catch (e) {
-                                debugPrint('Image URL resolve failed: $e');
-                              }
-                            }
-
-                            if (!mounted) return;
+                          onTap: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => AnalysisDescriptionPage(
                                   diseaseName: diseaseName,
-                                  imageUrl: resolvedImageUrl ?? imageUrl,
+                                  localImagePath: item.localImagePath,
                                 ),
                               ),
                             );
@@ -318,9 +248,9 @@ class _ResultsSectionState extends State<ResultsSection> {
                                   color: Colors.grey[600],
                                 ),
                               ),
-                              if (imageName.isNotEmpty)
+                              if (imageFileName.isNotEmpty)
                                 Text(
-                                  imageName,
+                                  imageFileName,
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: Colors.grey[500],
@@ -331,23 +261,24 @@ class _ResultsSectionState extends State<ResultsSection> {
                             ],
                           ),
                           trailing: IconButton(
-                            icon: const Icon(Icons.delete_outline,
-                                color: Colors.red, size: 20),
-                            onPressed: () => _confirmAndDeleteResult(result.id),
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: Colors.red,
+                              size: 20,
+                            ),
+                            onPressed: () => _confirmAndDeleteResult(item.id),
                           ),
                         ),
 
                         // Saved diseases panel (front-end only UI)
-                        if (_expandedResultIds.contains(result.id))
+                        if (_expandedResultIds.contains(item.id))
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const SizedBox(height: 6),
-
                                 const SizedBox(height: 10),
-                                // Front-end-only UI: show references hint based on disease name.
                                 Text(
                                   diseaseName == 'Mosaic'
                                       ? 'Mosaic References (front-end UI stub):\n- http://pvo.bio-mirror.cn/descr770.htm'
