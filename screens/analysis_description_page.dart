@@ -1,18 +1,16 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 class AnalysisDescriptionPage extends StatelessWidget {
   final String diseaseName;
 
-  /// Optional image path for context.
-  /// Not required for the description UI.
-  final File? imageFile;
+  /// Uploaded image reference for the saved result.
+  /// Store this as an image URL (or Storage download URL).
+  final String? imageUrl;
 
   const AnalysisDescriptionPage({
     super.key,
     required this.diseaseName,
-    this.imageFile,
+    this.imageUrl,
   });
 
   @override
@@ -43,16 +41,25 @@ class AnalysisDescriptionPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (imageFile != null)
+            // Only show an image if the caller provides a real image URL.
+            // (Your Firestore currently stores only `imageName`, so without a
+            // retrievable URL this will correctly show no image rather than broken ones.)
+            if (imageUrl != null)
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  imageFile!,
+                child: Image.network(
+                  imageUrl!,
                   fit: BoxFit.cover,
                   height: 220,
+                  errorBuilder: (context, error, stackTrace) {
+                    return const SizedBox(
+                      height: 220,
+                      child: Center(child: Icon(Icons.broken_image)),
+                    );
+                  },
                 ),
               ),
-            if (imageFile != null) const SizedBox(height: 16),
+            if (imageUrl != null) const SizedBox(height: 16),
             const Divider(thickness: 1, color: Colors.black12),
             const SizedBox(height: 12),
             const Text(

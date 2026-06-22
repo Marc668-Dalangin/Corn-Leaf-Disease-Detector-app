@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../screens/analysis_description_page.dart';
 
+// Note: saved results only store `imageName` (no URL/path). For now, pass it through
+// so the inside page can decide how to render it (e.g., via local cache or placeholder).
+
 class ResultsSection extends StatefulWidget {
   const ResultsSection({super.key});
 
@@ -225,6 +228,7 @@ class _ResultsSectionState extends State<ResultsSection> {
                 final diseaseName = data['diseaseName'] as String? ?? 'Unknown';
                 final uploadedAt = data['uploadedAt'] as Timestamp?;
                 final imageName = data['imageName'] as String? ?? '';
+                final imageUrl = data['imageUrl'] as String?;
 
                 final formattedDate = uploadedAt != null
                     ? _formatDateTime(uploadedAt.toDate())
@@ -250,6 +254,9 @@ class _ResultsSectionState extends State<ResultsSection> {
                               MaterialPageRoute(
                                 builder: (_) => AnalysisDescriptionPage(
                                   diseaseName: diseaseName,
+                                  imageUrl: imageUrl,
+                                  // imageUrl is stored in Firestore when saving the result.
+                                  // If it's missing (older records), the page will simply hide the image.
                                 ),
                               ),
                             );

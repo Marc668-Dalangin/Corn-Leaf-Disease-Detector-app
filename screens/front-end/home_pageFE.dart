@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 
 import '../../widgets/camera_button.dart';
 import '../../widgets/image_display.dart';
@@ -118,13 +119,45 @@ class _HomePageFEState extends State<HomePageFE>
         'Saving analysis result: uid=$uid diseaseName=$diseaseName confidence=$confidence imageName=$imageName',
       );
 
+      // Upload image to Firebase Storage so the saved result can show the image later.
+      // Avoids: firebase_storage/object-not-found by using putFile + metadata + downloadURL retry.
+      final storage = FirebaseStorage.instance;
+      final safeImageName = Uri.file(imageFile.path).pathSegments.last;
+      final storagePath = 'analysis_results/$uid/$safeImageName';
+      final ref = storage.ref(storagePath);
+
+      String? downloadUrl;
+      bool imageUploadFailed = true;
+
+      // Upload image, but NEVER allow storage failures to cancel Firestore write.
+      try {
+        // Use putFile so the storage SDK commits properly from a filesystem source.
+        final uploadTask = ref.putFile(imageFile);
+        await uploadTask;
+
+        // Retry downloadURL acquisition.
+        for (int attempt = 0; attempt < 5; attempt++) {
+          try {
+            downloadUrl = await ref.getDownloadURL();
+            break;
+          } catch (_) {
+            await Future<void>.delayed(const Duration(milliseconds: 300));
+          }
+        }
+
+        imageUploadFailed = downloadUrl == null;
+      } catch (e) {
+        imageUploadFailed = true;
+        debugPrint('Storage upload failed (will still save Firestore): $e');
+      }
+
       await FirebaseFirestore.instance.collection('analysis_results').add({
         'uid': uid,
         'diseaseName': diseaseName,
-        // Normalize to ensure Firestore receives a real double.
         'confidence': confidence.toDouble(),
         'imageName': imageName,
-        // Let Firestore set the timestamp to avoid type/clock issues.
+        'imageUrl': downloadUrl,
+        'imageUploadFailed': imageUploadFailed,
         'uploadedAt': FieldValue.serverTimestamp(),
       });
 
@@ -330,7 +363,7 @@ class _HomePageFEState extends State<HomePageFE>
                   ),
                   const SizedBox(height: 20),
                   // spacer line between buttons and image
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
                   ImageDisplay(
                     imageFile: imageFile,
                     classLabel: _isAnalyzing ? null : (status ?? ''),
@@ -356,13 +389,24 @@ class _HomePageFEState extends State<HomePageFE>
                         ],
                       ),
                     ),
-                  const SizedBox(height: 40),
-                  Container(
-                    width: double.infinity,
-                    height: 1,
-                    color: const Color(0xFFE0E0E0),
+
+                  // Center the divider + results section header between the capture area and the content below.
+                  const SizedBox(height: 12),
+                  Column(
+                    children: [
+                      // Keep the line aligned/centered within the same horizontal padding as the rest of the content.
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Container(
+                          width: double.infinity,
+                          height: 1,
+                          color: const Color(0xFFE0E0E0),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const ResultsSection(),
+                    ],
                   ),
-                  const ResultsSection(),
                 ],
               ),
             ),
