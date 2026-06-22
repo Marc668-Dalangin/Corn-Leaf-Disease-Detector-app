@@ -363,7 +363,7 @@ class PDFService {
 
     if (isShortFormat) {
       if (cleaned.length > 1000) {
-        cleaned = cleaned.substring(0, 1000) + '...';
+        cleaned = '${cleaned.substring(0, 1000)}...';
       }
     }
 

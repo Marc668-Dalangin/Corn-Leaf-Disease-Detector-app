@@ -75,7 +75,7 @@ class ProfilePageFE extends StatelessWidget {
                           style: TextStyle(fontWeight: FontWeight.w800));
                     }
                     return Text(
-                      name != null ? name : fallback,
+                      name ?? fallback,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 22,
