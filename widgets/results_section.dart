@@ -270,7 +270,6 @@ class _ResultsSectionState extends State<ResultsSection> {
                           ),
                         ),
 
-                        // Saved diseases panel (front-end only UI)
                         if (_expandedResultIds.contains(item.id))
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

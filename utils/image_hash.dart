@@ -5,8 +5,6 @@ int computeAHashFromBytesIsolate(Uint8List bytes) {
   final img = img_lib.decodeImage(bytes);
   if (img == null) return 0;
 
-  // Normalize first to reduce mismatches caused by different JPEG encoders.
-  // This forces a consistent pixel format before resizing.
   final normalized = img_lib.Image.from(img);
 
   final resized = img_lib.copyResize(

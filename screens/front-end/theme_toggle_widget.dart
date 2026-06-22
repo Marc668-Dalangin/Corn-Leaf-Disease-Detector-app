@@ -34,10 +34,6 @@ class _ThemeToggleWidgetState extends State<ThemeToggleWidget> {
     setState(() => _dark = value);
     await AppSettingsStorage.instance.setThemeMode(value ? 'dark' : 'light');
 
-    // Apply without waiting by rebuilding theme from ThemeMode through MaterialApp.
-    // Since MaterialApp isn't rebuilt from here, we rely on the app reading
-    // themeMode at startup. To keep this prototype consistent (no provider),
-    // show a hint.
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

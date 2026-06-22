@@ -10,8 +10,6 @@ import 'screens/front-end/profile_and_settings_routes.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 
 Future<void> _activateAppCheck() async {
-  // Ignore failures during development; we only want to avoid AppCheck stalls.
-  // If App Check isn't configured for this platform, activation will throw.
   try {
     await FirebaseAppCheck.instance.activate(
       androidProvider: AndroidProvider.playIntegrity,
@@ -26,8 +24,6 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  // Prevents Storage/Firestore from stalling when App Check is enabled
-  // in Firebase but the provider isn't installed in the app.
   await FirebaseAppCheck.instance.activate(
     androidProvider: AndroidProvider.playIntegrity,
   );

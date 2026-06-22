@@ -188,7 +188,6 @@ class RegisterPageFE extends StatelessWidget {
               ),
               const SizedBox(height: 25),
 
-              // Login Text
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -221,7 +220,6 @@ class RegisterPageFE extends StatelessWidget {
     );
   }
 
-  // Updated custom text field component with suffix icon
   Widget _buildTextField({
     required TextEditingController controller,
     required String hintText,

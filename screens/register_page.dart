@@ -15,7 +15,7 @@ class _RegisterPageState extends State<RegisterPage> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController =
-      TextEditingController(); // Added confirm controller
+      TextEditingController();
 
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
@@ -58,7 +58,6 @@ class _RegisterPageState extends State<RegisterPage> {
         return;
       }
 
-      // Save username in Firestore for later display in the menu.
       await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
         'uid': user.uid,
         'username': username,
@@ -70,7 +69,6 @@ class _RegisterPageState extends State<RegisterPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Registration successful. Please login.')),
       );
-      // Go back to Login page after successful registration
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;

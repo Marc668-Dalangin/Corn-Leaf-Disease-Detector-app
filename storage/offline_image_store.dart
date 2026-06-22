@@ -9,8 +9,6 @@ class OfflineImageStore {
 
   static final OfflineImageStore instance = OfflineImageStore._();
 
-  // Image storage is handled via OfflineStoragePaths.
-
   Future<String> saveImageFile({
     required File sourceImage,
     required String uid,

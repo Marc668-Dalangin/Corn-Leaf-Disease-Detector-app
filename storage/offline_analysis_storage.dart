@@ -11,8 +11,6 @@ class OfflineAnalysisStorage {
 
   static final OfflineAnalysisStorage instance = OfflineAnalysisStorage._();
 
-  // Old location (what we used previously)
-  // (still used for one-time migration)
   static const _oldDirName = 'offline';
   static const _oldDbFileName = 'offline_analysis.json';
 
@@ -20,8 +18,6 @@ class OfflineAnalysisStorage {
   Future<File>? _dbInitFuture;
 
   Future<File> _ensureDbFile() async {
-    // Single-flight initialization to avoid LateInitializationError under
-    // concurrent calls.
     if (_dbFile != null) return Future.value(_dbFile);
     _dbInitFuture ??= _initDbFile();
     return _dbInitFuture!;
@@ -30,8 +26,6 @@ class OfflineAnalysisStorage {
   Future<File> _initDbFile() async {
     final newFile = await OfflineStoragePaths.getDbFile();
 
-    // One-time migration: if new file doesn't exist, but old file exists,
-    // move it.
     final oldFile = File(
       p.join(
         Directory.systemTemp.path,
@@ -47,7 +41,6 @@ class OfflineAnalysisStorage {
           await oldFile.copy(newFile.path);
         }
       } catch (_) {
-        // Migration should never break the app; fall through to default.
       }
     }
 
@@ -73,7 +66,6 @@ class OfflineAnalysisStorage {
               ))
           .toList();
     } catch (_) {
-      // If the file is corrupted, reset it to an empty list.
       await file.writeAsString('[]');
       return <OfflineAnalysisRecord>[];
     }

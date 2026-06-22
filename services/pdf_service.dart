@@ -7,15 +7,6 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 class PDFService {
-  /// Generate and save disease report PDF
-  ///
-  /// Parameters:
-  /// - [diseaseName]: Name of the disease detected
-  /// - [diseaseDescription]: Full description of the disease
-  /// - [imagePath]: Path to the disease image (can be null)
-  /// - [isShortFormat]: If true, uses condensed format; if false, uses full format
-  ///
-  /// Returns true if successful, throws exception on error
   static Future<bool> generateAndSavePDF({
     required String diseaseName,
     required String diseaseDescription,
@@ -25,12 +16,10 @@ class PDFService {
     try {
       final pdf = pw.Document();
 
-      // Get current date
       final now = DateTime.now();
       final dateFormat = DateFormat('MMMM dd, yyyy - HH:mm');
       final formattedDate = dateFormat.format(now);
 
-      // Load image if path is provided
       pw.ImageProvider? imageProvider;
       if (imagePath != null && File(imagePath).existsSync()) {
         try {
@@ -41,9 +30,6 @@ class PDFService {
         }
       }
 
-      // Determine page size and margins based on format
-      // Short: Bond Paper 8.5 × 11 inches (Letter)
-      // Long: Bond Paper 8.5 × 13 inches (Custom)
       final pageFormat =
           isShortFormat ? PdfPageFormat.letter : _getLongBondPageFormat();
       final margins = isShortFormat ? 25.0 : 25.0;
@@ -56,7 +42,6 @@ class PDFService {
             return pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                // Header
                 pw.Container(
                   width: double.infinity,
                   padding: pw.EdgeInsets.all(10),
@@ -88,7 +73,6 @@ class PDFService {
                 ),
                 pw.SizedBox(height: isShortFormat ? 10 : 15),
 
-                // Disease Image
                 if (imageProvider != null) ...[
                   pw.Text(
                     'Disease Image:',
@@ -111,7 +95,6 @@ class PDFService {
                   pw.SizedBox(height: isShortFormat ? 8 : 12),
                 ],
 
-                // Disease Name
                 pw.Text(
                   'Detected Disease:',
                   style: pw.TextStyle(
@@ -142,7 +125,6 @@ class PDFService {
                 pw.Divider(color: PdfColors.grey300),
                 pw.SizedBox(height: isShortFormat ? 8 : 12),
 
-                // Disease Description
                 pw.Text(
                   'Disease Description:',
                   style: pw.TextStyle(
@@ -164,7 +146,6 @@ class PDFService {
 
                 pw.Spacer(),
 
-                // Footer
                 pw.Container(
                   width: double.infinity,
                   padding: pw.EdgeInsets.only(top: 10),
@@ -189,16 +170,13 @@ class PDFService {
         ),
       );
 
-      // Save PDF to file
       final output = await _getDownloadPath();
 
-      // Ensure directory exists
       final outputDir = Directory(output);
       if (!await outputDir.exists()) {
         await outputDir.create(recursive: true);
       }
 
-      // Create filename with format info
       final formatLabel = isShortFormat ? 'Short' : 'Full';
       final sanitizedDiseaseName =
           diseaseName.replaceAll(' ', '_').replaceAll(RegExp(r'[^\w-]'), '');
@@ -214,13 +192,6 @@ class PDFService {
     }
   }
 
-  /// Print disease report directly
-  ///
-  /// Parameters:
-  /// - [diseaseName]: Name of the disease detected
-  /// - [diseaseDescription]: Full description of the disease
-  /// - [imagePath]: Path to the disease image (can be null)
-  /// - [isShortFormat]: If true, uses condensed format; if false, uses full format
   static Future<void> printPDF({
     required String diseaseName,
     required String diseaseDescription,
@@ -387,14 +358,10 @@ class PDFService {
     }
   }
 
-  /// Clean description text for PDF display
   static String _cleanDescription(String description, bool isShortFormat) {
-    // Remove extra newlines and trim
     String cleaned = description.replaceAll('\n\n', '\n').trim();
 
-    // For short format, limit content
     if (isShortFormat) {
-      // Take only first 1000 characters
       if (cleaned.length > 1000) {
         cleaned = cleaned.substring(0, 1000) + '...';
       }
@@ -403,38 +370,30 @@ class PDFService {
     return cleaned;
   }
 
-  /// Get download directory path
   static Future<String> _getDownloadPath() async {
     try {
       if (Platform.isAndroid) {
-        // For Android, save to standard Downloads folder
         const downloadPath = '/storage/emulated/0/Download';
         final downloadDir = Directory(downloadPath);
 
-        // Ensure the directory exists
         if (!await downloadDir.exists()) {
           await downloadDir.create(recursive: true);
         }
 
         return downloadPath;
       } else if (Platform.isIOS) {
-        // For iOS, save to app's Documents folder
         final directory = await getApplicationDocumentsDirectory();
         return directory.path;
       } else {
-        // For other platforms (Windows, macOS, Linux)
         final directory = await getApplicationDocumentsDirectory();
         return directory.path;
       }
     } catch (e) {
-      // Fallback to app's Documents directory
       return (await getApplicationDocumentsDirectory()).path;
     }
   }
 
-  /// Get long bond paper format (8.5 × 13 inches = 215.9mm × 330.2mm)
   static PdfPageFormat _getLongBondPageFormat() {
-    // 8.5 inches = 215.9mm, 13 inches = 330.2mm
     return const PdfPageFormat(215.9, 330.2);
   }
 }

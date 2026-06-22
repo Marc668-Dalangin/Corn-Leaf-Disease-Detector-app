@@ -50,7 +50,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
             children: [
               const SizedBox(height: 40),
 
-              // Leaf Logo
               Container(
                 width: 130,
                 height: 130,
@@ -66,7 +65,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
               ),
               const SizedBox(height: 25),
 
-              // Headings
               const Text(
                 "Welcome Back",
                 style: TextStyle(
@@ -87,7 +85,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
               ),
               const SizedBox(height: 40),
 
-              // Email Field
               _buildLabeledTextField(
                 labelText: "Email",
                 controller: widget.emailController,
@@ -97,7 +94,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
               ),
               const SizedBox(height: 20),
 
-              // Password Field
               _buildLabeledTextField(
                 labelText: "Password",
                 controller: widget.passwordController,
@@ -117,7 +113,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
                 ),
               ),
 
-              // Forgot password
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
@@ -135,7 +130,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
 
               const SizedBox(height: 10),
 
-              // Login Button
               SizedBox(
                 width: double.infinity,
                 height: 55,
@@ -161,7 +155,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
               ),
               const SizedBox(height: 35),
 
-              // OR Divider
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -193,7 +186,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
               ),
               const SizedBox(height: 25),
 
-              // Sign Up Text
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -226,7 +218,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
     );
   }
 
-  // Custom text field component to recreate the shadow card design
   Widget _buildTextField({
     required TextEditingController controller,
     required String hintText,

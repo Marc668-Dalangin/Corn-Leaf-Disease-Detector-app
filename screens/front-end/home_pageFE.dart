@@ -259,7 +259,6 @@ class _HomePageFEState extends State<HomePageFE>
       ),
       body: Stack(
         children: [
-          // Main content
           SingleChildScrollView(
             physics: const ClampingScrollPhysics(),
             child: Padding(
@@ -327,7 +326,6 @@ class _HomePageFEState extends State<HomePageFE>
                     ),
                   ),
                   const SizedBox(height: 20),
-                  // spacer line between buttons and image
                   const SizedBox(height: 12),
                   ImageDisplay(
                     imageFile: imageFile,
@@ -355,11 +353,9 @@ class _HomePageFEState extends State<HomePageFE>
                       ),
                     ),
 
-                  // Center the divider + results section header between the capture area and the content below.
                   const SizedBox(height: 12),
                   Column(
                     children: [
-                      // Keep the line aligned/centered within the same horizontal padding as the rest of the content.
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Container(
@@ -377,7 +373,6 @@ class _HomePageFEState extends State<HomePageFE>
             ),
           ),
 
-          // Scrim
           if (_isDrawerOpen)
             GestureDetector(
               onTap: _closeDrawer,
@@ -388,7 +383,6 @@ class _HomePageFEState extends State<HomePageFE>
               ),
             ),
 
-          // Drawer
           SlideTransition(
             position: _slideAnimation,
             child: Align(

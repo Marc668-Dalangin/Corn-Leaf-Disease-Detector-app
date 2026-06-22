@@ -3,14 +3,6 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-/// Centralizes offline storage locations.
-///
-/// IMPORTANT:
-/// - Never write offline “Recent Results” into `Directory.systemTemp`.
-///   Temp directories can be purged automatically, making it look like the
-///   user’s saved results were deleted.
-/// - We store under a deterministic app-local folder below the application
-///   support directory for persistence across app restarts.
 class OfflineStoragePaths {
   OfflineStoragePaths._();
 

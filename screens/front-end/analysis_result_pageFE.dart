@@ -200,13 +200,6 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     );
   }
 
-  /// Bold only these section headers in the rich text:
-  /// - Characteristics Symptoms
-  /// - Symptoms
-  /// - Conditions for Disease Development
-  /// - Management and Control
-  /// - References
-  /// Keep the rest of the text (including colons) unchanged.
   Widget _buildRichDiseaseText(String text) {
     final bodyStyle = TextStyle(
       fontSize: 13.5,
@@ -242,12 +235,10 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
         final trimmed = line.trim();
         final colonIndex = trimmed.indexOf(':');
 
-        // base = header text without ':' (if present)
         final base =
             colonIndex >= 0 ? trimmed.substring(0, colonIndex).trim() : trimmed;
 
         if (headersToBold.contains(base)) {
-          // Preserve colon and any trailing text exactly as in the original line.
           spans.add(TextSpan(
               text: line.substring(0, trimmed.length), style: headerStyle));
         } else {
@@ -286,7 +277,6 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     }
   }
 
-  /// Show dialog to choose PDF format (short or long)
   void _showPDFFormatDialog(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -321,12 +311,10 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     );
   }
 
-  /// Save disease report as PDF
   Future<void> _savePDF(BuildContext context,
       {required bool isShortFormat}) async {
     if (!context.mounted) return;
 
-    // Show loading indicator
     showDialog<void>(
       context: context,
       barrierDismissible: false,

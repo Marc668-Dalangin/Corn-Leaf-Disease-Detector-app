@@ -15,7 +15,7 @@ class OfflineAnalysisRecord {
   final String diseaseName;
   final double confidence;
   final String localImagePath;
-  final String status; // pending | synced | failed
+  final String status;
   final int createdAtMs;
   final String? errorMessage;
 

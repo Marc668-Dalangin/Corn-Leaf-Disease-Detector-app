@@ -126,7 +126,6 @@ class AnalysisDescriptionPage extends StatelessWidget {
       height: 1.4,
     );
 
-    // Keep exact spacing/line breaks by splitting on the same '\n' used in the source strings.
     final lines = description.split('\n');
 
     final children = <TextSpan>[];
@@ -222,7 +221,6 @@ class AnalysisDescriptionPage extends StatelessWidget {
     }
   }
 
-  /// Show dialog to choose PDF format (short or long)
   void _showPDFFormatDialog(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -257,12 +255,10 @@ class AnalysisDescriptionPage extends StatelessWidget {
     );
   }
 
-  /// Save disease report as PDF
   Future<void> _savePDF(BuildContext context,
       {required bool isShortFormat}) async {
     if (!context.mounted) return;
 
-    // Show loading indicator
     showDialog<void>(
       context: context,
       barrierDismissible: false,
