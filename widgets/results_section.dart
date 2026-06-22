@@ -1,11 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 
 import '../screens/analysis_description_page.dart';
-
-// Note: saved results only store `imageName` (no URL/path). For now, pass it through
-// so the inside page can decide how to render it (e.g., via local cache or placeholder).
 
 class ResultsSection extends StatefulWidget {
   const ResultsSection({super.key});
@@ -249,14 +247,41 @@ class _ResultsSectionState extends State<ResultsSection> {
                             horizontal: 16,
                             vertical: 12,
                           ),
-                          onTap: () {
+                          onTap: () async {
+                            String? resolvedImageUrl = imageUrl;
+
+                            // Prefer Firestore URL; otherwise backfill using either:
+                            // 1) imageStoragePath (new field), or
+                            // 2) analysis_results/{uid}/{imageName} (legacy).
+                            final imageStoragePath =
+                                data['imageStoragePath'] as String?;
+
+                            if (resolvedImageUrl == null) {
+                              try {
+                                if (imageStoragePath != null &&
+                                    imageStoragePath.isNotEmpty) {
+                                  resolvedImageUrl = await FirebaseStorage
+                                      .instance
+                                      .ref(imageStoragePath)
+                                      .getDownloadURL();
+                                } else if (imageName.isNotEmpty) {
+                                  // Legacy fallback path.
+                                  final storageRef = FirebaseStorage.instance.ref(
+                                      'analysis_results/${user.uid}/$imageName');
+                                  resolvedImageUrl =
+                                      await storageRef.getDownloadURL();
+                                }
+                              } catch (e) {
+                                debugPrint('Image URL resolve failed: $e');
+                              }
+                            }
+
+                            if (!mounted) return;
                             Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => AnalysisDescriptionPage(
                                   diseaseName: diseaseName,
-                                  imageUrl: imageUrl,
-                                  // imageUrl is stored in Firestore when saving the result.
-                                  // If it's missing (older records), the page will simply hide the image.
+                                  imageUrl: resolvedImageUrl ?? imageUrl,
                                 ),
                               ),
                             );

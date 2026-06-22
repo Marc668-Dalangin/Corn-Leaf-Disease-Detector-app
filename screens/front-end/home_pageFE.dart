@@ -128,6 +128,8 @@ class _HomePageFEState extends State<HomePageFE>
 
       String? downloadUrl;
       bool imageUploadFailed = true;
+      final imageStoragePath =
+          storagePath; // e.g. analysis_results/{uid}/{imageName}
 
       // Upload image, but NEVER allow storage failures to cancel Firestore write.
       try {
@@ -145,18 +147,22 @@ class _HomePageFEState extends State<HomePageFE>
           }
         }
 
+        // Mark failure if we still couldn't obtain a download URL.
         imageUploadFailed = downloadUrl == null;
       } catch (e) {
         imageUploadFailed = true;
         debugPrint('Storage upload failed (will still save Firestore): $e');
       }
 
+      // Always persist an image field so the detail page can render it.
+      // Prefer imageUrl; also store imageStoragePath for future backfill.
       await FirebaseFirestore.instance.collection('analysis_results').add({
         'uid': uid,
         'diseaseName': diseaseName,
         'confidence': confidence.toDouble(),
         'imageName': imageName,
         'imageUrl': downloadUrl,
+        'imageStoragePath': imageStoragePath,
         'imageUploadFailed': imageUploadFailed,
         'uploadedAt': FieldValue.serverTimestamp(),
       });
