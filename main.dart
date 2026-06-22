@@ -5,6 +5,7 @@ import 'theme/app_theme.dart';
 import 'screens/login_page.dart';
 import 'screens/home_page.dart';
 import 'firebase_options.dart';
+import 'screens/front-end/profile_and_settings_routes.dart';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
 
@@ -41,8 +42,11 @@ class App extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Corn Leaf Disease Detection',
-      theme: AppTheme.theme,
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: ThemeMode.system,
       home: const AuthWrapper(),
+      routes: ProfileAndSettingsRoutes.routes,
       debugShowCheckedModeBanner: false,
     );
   }

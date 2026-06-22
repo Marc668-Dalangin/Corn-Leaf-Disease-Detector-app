@@ -2,25 +2,21 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../utils/offline_storage_paths.dart';
+
 class OfflineImageStore {
   OfflineImageStore._();
 
   static final OfflineImageStore instance = OfflineImageStore._();
 
-  /// Saves the image into app storage under:
-  ///   {appDocuments}/offline_images/{uid}/
-  ///
-  /// Uses the directory returned by [Directory.current] when `path_provider`
-  /// isn’t available. After adding `path_provider`, this should be migrated.
+  // Image storage is handled via OfflineStoragePaths.
+
   Future<String> saveImageFile({
     required File sourceImage,
     required String uid,
   }) async {
-    // Prefer a writeable directory.
-    // Directory.current may be read-only in some environments/sandboxes.
-    final baseDir = Directory.systemTemp;
+    final imagesDir = await OfflineStoragePaths.getImagesDir(uid: uid);
 
-    final imagesDir = Directory(p.join(baseDir.path, 'offline_images', uid));
     if (!await imagesDir.exists()) {
       await imagesDir.create(recursive: true);
     }
@@ -28,12 +24,21 @@ class OfflineImageStore {
     final originalName = p.basename(sourceImage.path);
     final ext = p.extension(originalName);
     final safeExt = ext.isNotEmpty ? ext : '.jpg';
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final sanitizedBaseName = _sanitizeFileName(
+      p.basenameWithoutExtension(originalName),
+    );
 
     final filename =
-        '${DateTime.now().millisecondsSinceEpoch}_$originalName${safeExt}';
+        '$timestamp${sanitizedBaseName.isNotEmpty ? '_$sanitizedBaseName' : ''}$safeExt';
     final destPath = p.join(imagesDir.path, filename);
 
     await sourceImage.copy(destPath);
     return destPath;
+  }
+
+  String _sanitizeFileName(String name) {
+    final sanitized = name.replaceAll(RegExp(r'[<>:"/\\|?*]'), '_');
+    return sanitized.trim();
   }
 }

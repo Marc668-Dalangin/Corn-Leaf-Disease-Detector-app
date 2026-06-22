@@ -446,6 +446,63 @@ class _HomePageFEState extends State<HomePageFE>
                             const Spacer(),
                             const Divider(height: 1),
                             ListTile(
+                              leading: const Icon(Icons.person),
+                              title: const Text(
+                                "Profile",
+                                style: TextStyle(
+                                  color: Colors.black87,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              onTap: () {
+                                Navigator.of(context).pushNamed('/profile');
+                                _closeDrawer();
+                              },
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.notifications),
+                              title: const Text(
+                                "Notifications",
+                                style: TextStyle(
+                                  color: Colors.black87,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              onTap: () {
+                                Navigator.of(context)
+                                    .pushNamed('/notification_preferences');
+                                _closeDrawer();
+                              },
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.dark_mode),
+                              title: const Text(
+                                "Theme",
+                                style: TextStyle(
+                                  color: Colors.black87,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const Scaffold(
+                                      backgroundColor: Colors.white,
+                                      body: Center(
+                                        child: Text(
+                                            'Use the theme toggle widget in Settings.'),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                                _closeDrawer();
+                              },
+                            ),
+                            const SizedBox(height: 6),
+                            ListTile(
                               leading:
                                   const Icon(Icons.logout, color: Colors.red),
                               title: const Text(

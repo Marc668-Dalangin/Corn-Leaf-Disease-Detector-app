@@ -4,24 +4,22 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'offline_analysis_storage_model.dart';
+import '../utils/offline_storage_paths.dart';
 
-/// Lightweight offline storage using a local JSON file.
-///
-/// Implementation note:
-/// - The original requirement was SQLite, but the current environment is
-///   missing `sqflite` / `path_provider`.
-/// - This file unblocks the offline feature using JSON.
-/// - After you run `flutter pub get` with `sqflite`, this can be replaced by
-///   a real SQLite implementation.
 class OfflineAnalysisStorage {
   OfflineAnalysisStorage._();
 
   static final OfflineAnalysisStorage instance = OfflineAnalysisStorage._();
 
+  // Old location (what we used previously)
+  // (still used for one-time migration)
+  static const _oldDirName = 'offline';
+  static const _oldDbFileName = 'offline_analysis.json';
+
   File? _dbFile;
   Future<File>? _dbInitFuture;
 
-  Future<File> _ensureDbFile() {
+  Future<File> _ensureDbFile() async {
     // Single-flight initialization to avoid LateInitializationError under
     // concurrent calls.
     if (_dbFile != null) return Future.value(_dbFile);
@@ -30,21 +28,35 @@ class OfflineAnalysisStorage {
   }
 
   Future<File> _initDbFile() async {
-    // Directory.current may be read-only in some environments.
-    // Use systemTemp to guarantee write access.
-    final dir = Directory.systemTemp;
-    final dbDir = Directory(p.join(dir.path, 'offline'));
-    if (!await dbDir.exists()) {
-      await dbDir.create(recursive: true);
+    final newFile = await OfflineStoragePaths.getDbFile();
+
+    // One-time migration: if new file doesn't exist, but old file exists,
+    // move it.
+    final oldFile = File(
+      p.join(
+        Directory.systemTemp.path,
+        _oldDirName,
+        _oldDbFileName,
+      ),
+    );
+
+    if (!await newFile.exists()) {
+      try {
+        if (await oldFile.exists()) {
+          await newFile.parent.create(recursive: true);
+          await oldFile.copy(newFile.path);
+        }
+      } catch (_) {
+        // Migration should never break the app; fall through to default.
+      }
     }
 
-    final file = File(p.join(dbDir.path, 'offline_analysis.json'));
-    if (!await file.exists()) {
-      await file.writeAsString('[]');
+    if (!await newFile.exists()) {
+      await newFile.writeAsString('[]');
     }
 
-    _dbFile = file;
-    return file;
+    _dbFile = newFile;
+    return newFile;
   }
 
   Future<List<OfflineAnalysisRecord>> _readAll() async {
