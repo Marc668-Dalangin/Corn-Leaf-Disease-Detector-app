@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'dart:io';
-
 import 'package:flutter/material.dart';
+
+import '../services/pdf_service.dart';
 
 class AnalysisDescriptionPage extends StatelessWidget {
   final String diseaseName;
@@ -96,13 +96,7 @@ class AnalysisDescriptionPage extends StatelessWidget {
             SizedBox(
               height: 48,
               child: ElevatedButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Save as PDF is not implemented yet.'),
-                    ),
-                  );
-                },
+                onPressed: () => _showPDFFormatDialog(context),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.grey.shade400,
                   shape: RoundedRectangleBorder(
@@ -225,6 +219,101 @@ class AnalysisDescriptionPage extends StatelessWidget {
 
       default:
         return 'No description found for this disease.';
+    }
+  }
+
+  /// Show dialog to choose PDF format (short or long)
+  void _showPDFFormatDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Choose PDF Format'),
+          content: const Text(
+            'Select the format for your disease report PDF:',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _savePDF(context, isShortFormat: true);
+              },
+              child: const Text('Short Format (A5)'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _savePDF(context, isShortFormat: false);
+              },
+              child: const Text('Full Format (A4)'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Save disease report as PDF
+  Future<void> _savePDF(BuildContext context,
+      {required bool isShortFormat}) async {
+    if (!context.mounted) return;
+
+    // Show loading indicator
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext loadingContext) {
+        return const Dialog(
+          backgroundColor: Colors.transparent,
+          child: Center(
+            child: CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF3BA745)),
+            ),
+          ),
+        );
+      },
+    );
+
+    try {
+      final description = _getDiseaseDescription(diseaseName);
+
+      final success = await PDFService.generateAndSavePDF(
+        diseaseName: diseaseName,
+        diseaseDescription: description,
+        imagePath: localImagePath,
+        isShortFormat: isShortFormat,
+      );
+
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // Close loading dialog
+
+      if (success) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'PDF saved successfully! (${isShortFormat ? 'Short' : 'Full'} Format)',
+            ),
+            duration: const Duration(seconds: 3),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // Close loading dialog
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error saving PDF: $e'),
+          duration: const Duration(seconds: 3),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 }

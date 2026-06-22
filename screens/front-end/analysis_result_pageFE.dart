@@ -3,8 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../home_page.dart';
+import '../../services/pdf_service.dart';
 
-class AnalysisResultPageFE extends StatelessWidget {
+class AnalysisResultPageFE extends StatefulWidget {
   final File imageFile;
   final String diseaseName;
   final VoidCallback onAnalyzedAnotherImage;
@@ -21,6 +22,11 @@ class AnalysisResultPageFE extends StatelessWidget {
   });
 
   @override
+  State<AnalysisResultPageFE> createState() => _AnalysisResultPageFEState();
+}
+
+class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
@@ -30,7 +36,7 @@ class AnalysisResultPageFE extends StatelessWidget {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
           onPressed: () {
-            onBackToHome();
+            widget.onBackToHome();
             Navigator.of(context).pushReplacement(
               MaterialPageRoute(builder: (_) => const HomePage()),
             );
@@ -55,7 +61,7 @@ class AnalysisResultPageFE extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: Image.file(
-                  imageFile,
+                  widget.imageFile,
                   fit: BoxFit.cover,
                   height: 280,
                 ),
@@ -70,7 +76,7 @@ class AnalysisResultPageFE extends StatelessWidget {
                 ),
               ),
               Text(
-                diseaseName,
+                widget.diseaseName,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 20,
@@ -87,7 +93,7 @@ class AnalysisResultPageFE extends StatelessWidget {
                       height: 48,
                       child: ElevatedButton(
                         onPressed: () {
-                          onAnalyzedAnotherImage();
+                          widget.onAnalyzedAnotherImage();
                           Navigator.of(context).pushReplacement(
                             MaterialPageRoute(builder: (_) => const HomePage()),
                           );
@@ -120,7 +126,7 @@ class AnalysisResultPageFE extends StatelessWidget {
                       height: 48,
                       child: ElevatedButton(
                         onPressed: () async {
-                          await onSaveResult();
+                          await widget.onSaveResult();
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.grey.shade400,
@@ -149,7 +155,7 @@ class AnalysisResultPageFE extends StatelessWidget {
                     child: SizedBox(
                       height: 48,
                       child: ElevatedButton(
-                        onPressed: () {},
+                        onPressed: () => _showPDFFormatDialog(context),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.grey.shade400,
                           shape: RoundedRectangleBorder(
@@ -185,7 +191,7 @@ class AnalysisResultPageFE extends StatelessWidget {
               ),
               const SizedBox(height: 12),
 
-              _buildRichDiseaseText(_getDiseaseDescription(diseaseName)),
+              _buildRichDiseaseText(_getDiseaseDescription(widget.diseaseName)),
               const SizedBox(height: 28),
             ],
           ),
@@ -277,6 +283,101 @@ class AnalysisResultPageFE extends StatelessWidget {
         return 'Corn Health: (No description available in description.md for this key.)';
       default:
         return 'No description found for this disease.';
+    }
+  }
+
+  /// Show dialog to choose PDF format (short or long)
+  void _showPDFFormatDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Choose PDF Format'),
+          content: const Text(
+            'Select the format for your disease report PDF:',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _savePDF(context, isShortFormat: true);
+              },
+              child: const Text('Short Format (A5)'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _savePDF(context, isShortFormat: false);
+              },
+              child: const Text('Full Format (A4)'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Save disease report as PDF
+  Future<void> _savePDF(BuildContext context,
+      {required bool isShortFormat}) async {
+    if (!context.mounted) return;
+
+    // Show loading indicator
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext loadingContext) {
+        return const Dialog(
+          backgroundColor: Colors.transparent,
+          child: Center(
+            child: CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF3BA745)),
+            ),
+          ),
+        );
+      },
+    );
+
+    try {
+      final description = _getDiseaseDescription(widget.diseaseName);
+
+      final success = await PDFService.generateAndSavePDF(
+        diseaseName: widget.diseaseName,
+        diseaseDescription: description,
+        imagePath: widget.imageFile.path,
+        isShortFormat: isShortFormat,
+      );
+
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // Close loading dialog
+
+      if (success) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'PDF saved successfully! (${isShortFormat ? 'Short' : 'Full'} Format)',
+            ),
+            duration: const Duration(seconds: 3),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // Close loading dialog
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error saving PDF: $e'),
+          duration: const Duration(seconds: 3),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 }
