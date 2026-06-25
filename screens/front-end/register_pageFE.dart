@@ -49,223 +49,240 @@ class RegisterPageFE extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF2F7F39),
-        elevation: 0,
-        centerTitle: true,
-        title: const Text(
-          "",
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
+    final lightTheme = Theme.of(context).copyWith(
+      brightness: Brightness.light,
+      scaffoldBackgroundColor: Colors.white,
+      colorScheme: Theme.of(context).colorScheme.copyWith(
+            brightness: Brightness.light,
+            surface: Colors.white,
+            onSurface: Colors.black,
+          ),
+      textTheme: Theme.of(context).textTheme.apply(
+            bodyColor: Colors.black,
+            displayColor: Colors.black,
+          ),
+    );
+
+    return Theme(
+      data: lightTheme,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF2F7F39),
+          elevation: 0,
+          centerTitle: true,
+          title: const Text(
+            "",
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: onLoginPressed,
           ),
         ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: onLoginPressed,
-        ),
-      ),
-      body: SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 35.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 30),
+        body: SingleChildScrollView(
+          physics: const ClampingScrollPhysics(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 35.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const SizedBox(height: 30),
 
-              Container(
-                width: 100,
-                height: 100,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E9B31).withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(24),
+                Container(
+                  width: 100,
+                  height: 100,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E9B31).withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: const Icon(
+                    Icons.eco,
+                    color: Color(0xFF1E9B31),
+                    size: 70,
+                  ),
                 ),
-                child: const Icon(
-                  Icons.eco,
-                  color: Color(0xFF1E9B31),
-                  size: 70,
+                const SizedBox(height: 20),
+
+                const Text(
+                  "Create Account",
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.black,
+                    letterSpacing: -0.5,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
-
-              const Text(
-                "Create Account",
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.black,
-                  letterSpacing: -0.5,
+                const SizedBox(height: 8),
+                const Text(
+                  "Sign up to get started",
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.black,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                "Sign up to get started",
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.black,
+                const SizedBox(height: 35),
+
+                _buildLabeledTextField(
+                  labelText: "Username",
+                  controller: usernameController,
+                  hintText: "Enter your Username",
+                  icon: Icons.person_outline,
                 ),
-              ),
-              const SizedBox(height: 35),
 
-              _buildLabeledTextField(
-                labelText: "Username",
-                controller: usernameController,
-                hintText: "Enter your Username",
-                icon: Icons.person_outline,
-              ),
+                const SizedBox(height: 20),
 
-              const SizedBox(height: 20),
+                _buildLabeledTextField(
+                  labelText: "Email",
+                  controller: emailController,
+                  hintText: "Enter your Gmail (example@gmail.com)",
+                  icon: Icons.mail_outline,
+                ),
+                const SizedBox(height: 20),
 
-              _buildLabeledTextField(
-                labelText: "Email",
-                controller: emailController,
-                hintText: "Enter your Gmail (example@gmail.com)",
-                icon: Icons.mail_outline,
-              ),
-              const SizedBox(height: 20),
-
-              _buildLabeledTextField(
-                labelText: "Password",
-                controller: passwordController,
-                hintText: "Enter your Password",
-                icon: Icons.lock_outline,
-                isPasswordField: true,
-                isVisible: isPasswordVisible,
-                onToggleVisibility: onTogglePassword,
-              ),
-              const SizedBox(height: 8),
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: passwordController,
-                builder: (context, value, _) {
-                  final strength = _passwordStrength(value.text);
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: strength.level,
-                          minHeight: 8,
-                          backgroundColor: const Color(0xFFE0E0E0),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            strength.color,
+                _buildLabeledTextField(
+                  labelText: "Password",
+                  controller: passwordController,
+                  hintText: "Enter your Password",
+                  icon: Icons.lock_outline,
+                  isPasswordField: true,
+                  isVisible: isPasswordVisible,
+                  onToggleVisibility: onTogglePassword,
+                ),
+                const SizedBox(height: 8),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: passwordController,
+                  builder: (context, value, _) {
+                    final strength = _passwordStrength(value.text);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: strength.level,
+                            minHeight: 8,
+                            backgroundColor: const Color(0xFFE0E0E0),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              strength.color,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Password Strength: ${strength.label}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: strength.color,
+                        const SizedBox(height: 6),
+                        Text(
+                          'Password Strength: ${strength.label}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: strength.color,
+                          ),
                         ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 20),
+
+                _buildLabeledTextField(
+                  labelText: "Confirm Password",
+                  controller: confirmPasswordController,
+                  hintText: "Enter your Confirm Password",
+                  icon: Icons.lock_outline,
+                  isPasswordField: true,
+                  isVisible: isConfirmPasswordVisible,
+                  onToggleVisibility: onToggleConfirmPassword,
+                ),
+                const SizedBox(height: 35),
+
+                SizedBox(
+                  width: double.infinity,
+                  height: 55,
+                  child: ElevatedButton(
+                    onPressed: onRegisterPressed,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2F7F39),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
                       ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 20),
-
-              _buildLabeledTextField(
-                labelText: "Confirm Password",
-                controller: confirmPasswordController,
-                hintText: "Enter your Confirm Password",
-                icon: Icons.lock_outline,
-                isPasswordField: true,
-                isVisible: isConfirmPasswordVisible,
-                onToggleVisibility: onToggleConfirmPassword,
-              ),
-              const SizedBox(height: 35),
-
-              SizedBox(
-                width: double.infinity,
-                height: 55,
-                child: ElevatedButton(
-                  onPressed: onRegisterPressed,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2F7F39),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
+                      elevation: 5,
+                      shadowColor: Colors.black45,
                     ),
-                    elevation: 5,
-                    shadowColor: Colors.black45,
-                  ),
-                  child: const Text(
-                    "Register",
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                    child: const Text(
+                      "Register",
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 35),
+                const SizedBox(height: 35),
 
-              // OR Divider
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Divider(
-                      color: Colors.grey.shade500,
-                      thickness: 2,
-                      endIndent: 15,
-                      indent: 15,
+                // OR Divider
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Divider(
+                        color: Colors.grey.shade500,
+                        thickness: 2,
+                        endIndent: 15,
+                        indent: 15,
+                      ),
                     ),
-                  ),
-                  Text(
-                    "OR",
-                    style: TextStyle(
-                      color: Colors.grey.shade600,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                  Expanded(
-                    child: Divider(
-                      color: Colors.grey.shade500,
-                      thickness: 2,
-                      indent: 15,
-                      endIndent: 15,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 25),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    "Already have an account?  ",
-                    style: TextStyle(
-                      color: Colors.grey.shade600,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: onLoginPressed,
-                    child: const Text(
-                      "Login >",
+                    Text(
+                      "OR",
                       style: TextStyle(
-                        color: Color(0xFF2F7F39),
+                        color: Colors.grey.shade600,
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 40),
-            ],
+                    Expanded(
+                      child: Divider(
+                        color: Colors.grey.shade500,
+                        thickness: 2,
+                        indent: 15,
+                        endIndent: 15,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 25),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "Already have an account?  ",
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: onLoginPressed,
+                      child: const Text(
+                        "Login >",
+                        style: TextStyle(
+                          color: Color(0xFF2F7F39),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 40),
+              ],
+            ),
           ),
         ),
       ),
@@ -292,7 +309,11 @@ class RegisterPageFE extends StatelessWidget {
       child: TextField(
         controller: controller,
         obscureText: isPasswordField && !isVisible,
-        style: const TextStyle(fontWeight: FontWeight.w600),
+        cursorColor: const Color(0xFF2F7F39),
+        style: const TextStyle(
+          fontWeight: FontWeight.w600,
+          color: Colors.black,
+        ),
         decoration: InputDecoration(
           hintText: hintText,
           hintStyle: TextStyle(
