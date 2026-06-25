@@ -8,6 +8,13 @@ class SettingsPageFE extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.shortestSide >= 600;
+    final isLandscape = size.width > size.height;
+    final uiScale = isTablet ? (isLandscape ? 0.88 : 0.92) : 1.0;
+    final contentMaxWidth = isTablet ? (isLandscape ? 760.0 : 660.0) : 620.0;
+    final horizontalPadding = isTablet ? (isLandscape ? 20.0 : 24.0) : 20.0;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -29,8 +36,16 @@ class SettingsPageFE extends StatelessWidget {
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
-          child: child,
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
+            vertical: 20 * uiScale,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: contentMaxWidth),
+              child: child,
+            ),
+          ),
         ),
       ),
     );

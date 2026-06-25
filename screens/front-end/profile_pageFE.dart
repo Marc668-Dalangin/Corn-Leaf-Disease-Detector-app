@@ -27,6 +27,13 @@ class ProfilePageFE extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.shortestSide >= 600;
+    final isLandscape = size.width > size.height;
+    final uiScale = isTablet ? (isLandscape ? 0.88 : 0.92) : 1.0;
+    final contentMaxWidth = isTablet ? (isLandscape ? 760.0 : 660.0) : 620.0;
+    final horizontalPadding = isTablet ? (isLandscape ? 20.0 : 24.0) : 20.0;
+
     final user = FirebaseAuth.instance.currentUser;
     final isGuest = user == null;
     final theme = Theme.of(context);
@@ -60,140 +67,174 @@ class ProfilePageFE extends StatelessWidget {
         ),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 120,
-                  height: 120,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer.withOpacity(0.55),
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child:
-                      Icon(Icons.person, size: 60, color: colorScheme.primary),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Center(
-                child: isGuest
-                    ? const Text(
-                        'Guest User',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: 20 * uiScale,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: contentMaxWidth),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 120 * uiScale,
+                        height: 120 * uiScale,
+                        decoration: BoxDecoration(
+                          color: colorScheme.primaryContainer.withOpacity(0.55),
+                          borderRadius: BorderRadius.circular(24),
                         ),
-                      )
-                    : FutureBuilder<String?>(
-                        future: _resolveUsername(),
-                        builder: (context, snapshot) {
-                          final fallback = user.email ?? user.uid ?? 'User';
-                          final name = snapshot.data;
-                          if (snapshot.connectionState ==
-                              ConnectionState.waiting) {
-                            return const Text('Loading...',
-                                style: TextStyle(fontWeight: FontWeight.w800));
-                          }
-                          return Text(
-                            name ?? fallback,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
+                        child: Icon(
+                          Icons.person,
+                          size: 60 * uiScale,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 18 * uiScale),
+                    Center(
+                      child: isGuest
+                          ? Text(
+                              'Guest User',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 22 * uiScale,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            )
+                          : FutureBuilder<String?>(
+                              future: _resolveUsername(),
+                              builder: (context, snapshot) {
+                                final fallback =
+                                    user.email ?? user.uid ?? 'User';
+                                final name = snapshot.data;
+                                if (snapshot.connectionState ==
+                                    ConnectionState.waiting) {
+                                  return Text(
+                                    'Loading...',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14 * uiScale,
+                                    ),
+                                  );
+                                }
+                                return Text(
+                                  name ?? fallback,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 22 * uiScale,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                );
+                              },
                             ),
-                          );
+                    ),
+                    SizedBox(height: 10 * uiScale),
+                    Center(
+                      child: Text(
+                        isGuest
+                            ? 'No email available'
+                            : (user.email ?? 'No email'),
+                        style: TextStyle(
+                          color: secondaryTextColor,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14 * uiScale,
+                        ),
+                      ),
+                    ),
+                    if (isGuest) ...[
+                      SizedBox(height: 18 * uiScale),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => const LoginPage()),
+                            );
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: colorScheme.primary,
+                            padding:
+                                EdgeInsets.symmetric(vertical: 14 * uiScale),
+                          ),
+                          icon: Icon(Icons.login, color: colorScheme.onPrimary),
+                          label: Text(
+                            'Login to your account',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14 * uiScale,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    SizedBox(height: 22 * uiScale),
+                    Text(
+                      'Preferences',
+                      style: TextStyle(
+                          fontSize: 16 * uiScale, fontWeight: FontWeight.w900),
+                    ),
+                    SizedBox(height: 8 * uiScale),
+                    Card(
+                      elevation: 0.5,
+                      child: ListTile(
+                        leading: const Icon(Icons.notifications),
+                        title: Text(
+                          'Notification preferences',
+                          style: TextStyle(fontSize: 14 * uiScale),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          Navigator.of(context)
+                              .pushNamed('/notification_preferences');
                         },
                       ),
-              ),
-              const SizedBox(height: 10),
-              Center(
-                child: Text(
-                  isGuest ? 'No email available' : (user.email ?? 'No email'),
-                  style: TextStyle(
-                      color: secondaryTextColor, fontWeight: FontWeight.w600),
-                ),
-              ),
-              if (isGuest) ...[
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const LoginPage()),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colorScheme.primary,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
-                    icon: Icon(Icons.login, color: colorScheme.onPrimary),
-                    label: const Text(
-                      'Login to your account',
+                    SizedBox(height: 16 * uiScale),
+                    Text(
+                      'Appearance',
                       style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
+                          fontSize: 16 * uiScale, fontWeight: FontWeight.w900),
+                    ),
+                    SizedBox(height: 8 * uiScale),
+                    Card(
+                      elevation: 0.5,
+                      child: Column(
+                        children: [
+                          RadioListTile<ThemeMode>(
+                            value: ThemeMode.light,
+                            groupValue: selectedThemeMode,
+                            title: Text('Light Theme',
+                                style: TextStyle(fontSize: 14 * uiScale)),
+                            secondary: const Icon(Icons.light_mode),
+                            onChanged: (mode) async {
+                              if (mode == null) return;
+                              await App.of(context)?.setThemeMode(mode);
+                            },
+                          ),
+                          RadioListTile<ThemeMode>(
+                            value: ThemeMode.dark,
+                            groupValue: selectedThemeMode,
+                            title: Text('Dark Theme',
+                                style: TextStyle(fontSize: 14 * uiScale)),
+                            secondary: const Icon(Icons.dark_mode),
+                            onChanged: (mode) async {
+                              if (mode == null) return;
+                              await App.of(context)?.setThemeMode(mode);
+                            },
+                          ),
+                        ],
                       ),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 22),
-              const Text(
-                'Preferences',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 8),
-              Card(
-                elevation: 0.5,
-                child: ListTile(
-                  leading: const Icon(Icons.notifications),
-                  title: const Text('Notification preferences'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context)
-                        .pushNamed('/notification_preferences');
-                  },
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Appearance',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 8),
-              Card(
-                elevation: 0.5,
-                child: Column(
-                  children: [
-                    RadioListTile<ThemeMode>(
-                      value: ThemeMode.light,
-                      groupValue: selectedThemeMode,
-                      title: const Text('Light Theme'),
-                      secondary: const Icon(Icons.light_mode),
-                      onChanged: (mode) async {
-                        if (mode == null) return;
-                        await App.of(context)?.setThemeMode(mode);
-                      },
-                    ),
-                    RadioListTile<ThemeMode>(
-                      value: ThemeMode.dark,
-                      groupValue: selectedThemeMode,
-                      title: const Text('Dark Theme'),
-                      secondary: const Icon(Icons.dark_mode),
-                      onChanged: (mode) async {
-                        if (mode == null) return;
-                        await App.of(context)?.setThemeMode(mode);
-                      },
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),

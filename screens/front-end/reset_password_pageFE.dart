@@ -30,8 +30,24 @@ class ResetPasswordPageFE extends StatefulWidget {
 }
 
 class _ResetPasswordPageFEState extends State<ResetPasswordPageFE> {
+  double _uiScale(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.shortestSide >= 600;
+    final isLandscape = size.width > size.height;
+
+    if (!isTablet) return 1.0;
+    return isLandscape ? 0.88 : 0.92;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.shortestSide >= 600;
+    final isLandscape = size.width > size.height;
+    final uiScale = _uiScale(context);
+    final contentMaxWidth = isTablet ? (isLandscape ? 700.0 : 620.0) : 560.0;
+    final horizontalPadding = isTablet ? (isLandscape ? 20.0 : 24.0) : 30.0;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -54,103 +70,110 @@ class _ResetPasswordPageFEState extends State<ResetPasswordPageFE> {
       body: SingleChildScrollView(
         physics: const ClampingScrollPhysics(),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 35.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 40),
-              Container(
-                width: 130,
-                height: 130,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E9B31).withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: const Icon(
-                  Icons.eco,
-                  color: Color(0xFF1E9B31),
-                  size: 86,
-                ),
-              ),
-              const SizedBox(height: 25),
-              const Text(
-                'Reset Password',
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.black,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Enter your new password',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.black,
-                ),
-              ),
-              const SizedBox(height: 35),
-              _buildLabeledTextField(
-                labelText: 'New Password',
-                controller: widget.newPasswordController,
-                hintText: 'Enter your new password',
-                icon: Icons.lock_outline,
-                obscureText: !widget.isPasswordVisible,
-                suffixIcon: IconButton(
-                  onPressed: widget.onTogglePassword,
-                  icon: Icon(
-                    widget.isPasswordVisible
-                        ? Icons.visibility
-                        : Icons.visibility_off,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              _buildLabeledTextField(
-                labelText: 'Confirm Password',
-                controller: widget.confirmPasswordController,
-                hintText: 'Confirm your new password',
-                icon: Icons.lock_outline,
-                obscureText: !widget.isConfirmPasswordVisible,
-                suffixIcon: IconButton(
-                  onPressed: widget.onToggleConfirmPassword,
-                  icon: Icon(
-                    widget.isConfirmPasswordVisible
-                        ? Icons.visibility
-                        : Icons.visibility_off,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 35),
-              SizedBox(
-                width: double.infinity,
-                height: 55,
-                child: ElevatedButton(
-                  onPressed: widget.onResetPressed,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2F7F39),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: contentMaxWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  SizedBox(height: 40 * uiScale),
+                  Container(
+                    width: 130 * uiScale,
+                    height: 130 * uiScale,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E9B31).withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(24),
                     ),
-                    elevation: 5,
-                    shadowColor: Colors.black45,
+                    child: Icon(
+                      Icons.eco,
+                      color: const Color(0xFF1E9B31),
+                      size: 86 * uiScale,
+                    ),
                   ),
-                  child: const Text(
+                  SizedBox(height: 25 * uiScale),
+                  Text(
                     'Reset Password',
                     style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      fontSize: 26 * uiScale,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.black,
+                      letterSpacing: -0.5,
                     ),
                   ),
-                ),
+                  SizedBox(height: 8 * uiScale),
+                  Text(
+                    'Enter your new password',
+                    style: TextStyle(
+                      fontSize: 15 * uiScale,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.black,
+                    ),
+                  ),
+                  SizedBox(height: 35 * uiScale),
+                  _buildLabeledTextField(
+                    labelText: 'New Password',
+                    controller: widget.newPasswordController,
+                    hintText: 'Enter your new password',
+                    icon: Icons.lock_outline,
+                    obscureText: !widget.isPasswordVisible,
+                    uiScale: uiScale,
+                    suffixIcon: IconButton(
+                      onPressed: widget.onTogglePassword,
+                      icon: Icon(
+                        widget.isPasswordVisible
+                            ? Icons.visibility
+                            : Icons.visibility_off,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 20 * uiScale),
+                  _buildLabeledTextField(
+                    labelText: 'Confirm Password',
+                    controller: widget.confirmPasswordController,
+                    hintText: 'Confirm your new password',
+                    icon: Icons.lock_outline,
+                    obscureText: !widget.isConfirmPasswordVisible,
+                    uiScale: uiScale,
+                    suffixIcon: IconButton(
+                      onPressed: widget.onToggleConfirmPassword,
+                      icon: Icon(
+                        widget.isConfirmPasswordVisible
+                            ? Icons.visibility
+                            : Icons.visibility_off,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 35 * uiScale),
+                  SizedBox(
+                    width: double.infinity,
+                    height: (55 * uiScale).clamp(48.0, 55.0).toDouble(),
+                    child: ElevatedButton(
+                      onPressed: widget.onResetPressed,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF2F7F39),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        elevation: 5,
+                        shadowColor: Colors.black45,
+                      ),
+                      child: Text(
+                        'Reset Password',
+                        style: TextStyle(
+                          fontSize: 18 * uiScale,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 35 * uiScale),
+                ],
               ),
-              const SizedBox(height: 35),
-            ],
+            ),
           ),
         ),
       ),
@@ -162,6 +185,7 @@ class _ResetPasswordPageFEState extends State<ResetPasswordPageFE> {
     required String hintText,
     required IconData icon,
     required bool obscureText,
+    required double uiScale,
     Widget? suffixIcon,
   }) {
     return Container(
@@ -176,20 +200,22 @@ class _ResetPasswordPageFEState extends State<ResetPasswordPageFE> {
       child: TextField(
         controller: controller,
         obscureText: obscureText,
-        style: const TextStyle(fontWeight: FontWeight.w600),
+        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14 * uiScale),
         decoration: InputDecoration(
           hintText: hintText,
           hintStyle: TextStyle(
             color: Colors.grey.shade500,
             fontWeight: FontWeight.bold,
+            fontSize: 13.5 * uiScale,
           ),
           prefixIcon: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 15.0),
-            child: Icon(icon, color: Colors.grey.shade600, size: 28),
+            child: Icon(icon, color: Colors.grey.shade600, size: 28 * uiScale),
           ),
           suffixIcon: suffixIcon,
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 20),
+          contentPadding:
+              EdgeInsets.symmetric(vertical: (20 * uiScale).clamp(16.0, 20.0)),
         ),
       ),
     );
@@ -201,6 +227,7 @@ class _ResetPasswordPageFEState extends State<ResetPasswordPageFE> {
     required String hintText,
     required IconData icon,
     required bool obscureText,
+    required double uiScale,
     Widget? suffixIcon,
   }) {
     return Column(
@@ -211,15 +238,16 @@ class _ResetPasswordPageFEState extends State<ResetPasswordPageFE> {
           style: TextStyle(
             color: Colors.grey.shade600,
             fontWeight: FontWeight.bold,
-            fontSize: 14,
+            fontSize: 14 * uiScale,
           ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: 6 * uiScale),
         _buildTextField(
           controller: controller,
           hintText: hintText,
           icon: icon,
           obscureText: obscureText,
+          uiScale: uiScale,
           suffixIcon: suffixIcon,
         ),
       ],

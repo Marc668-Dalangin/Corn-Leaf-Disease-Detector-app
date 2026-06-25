@@ -284,9 +284,25 @@ class _HomePageFEState extends State<HomePageFE>
     );
   }
 
+  double _uiScale(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.shortestSide >= 600;
+    final isLandscape = size.width > size.height;
+
+    if (!isTablet) return 1.0;
+    return isLandscape ? 0.88 : 0.92;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.of(context).size.height;
+    final size = MediaQuery.of(context).size;
+    final screenHeight = size.height;
+    final isTablet = size.shortestSide >= 600;
+    final isLandscape = size.width > size.height;
+    final uiScale = _uiScale(context);
+    final contentMaxWidth = isTablet ? (isLandscape ? 760.0 : 640.0) : 560.0;
+    final horizontalPadding = isTablet ? (isLandscape ? 20.0 : 24.0) : 30.0;
+    final topSpacing = (60 * uiScale).clamp(34.0, 60.0).toDouble();
     final status = inferenceResult?['status'] as String?;
     final colorScheme = Theme.of(context).colorScheme;
     final onSurface = colorScheme.onSurface;
@@ -320,112 +336,120 @@ class _HomePageFEState extends State<HomePageFE>
             SingleChildScrollView(
               physics: const ClampingScrollPhysics(),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 35.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    const SizedBox(height: 60),
-                    Container(
-                      width: 130,
-                      height: 130,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1E9B31).withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: const Icon(
-                        Icons.eco,
-                        color: Color(0xFF1E9B31),
-                        size: 90,
-                      ),
-                    ),
-                    const SizedBox(height: 40),
-                    Text(
-                      "Upload or Capture\nCorn Leaf Image",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        color: colorScheme.onSurface,
-                        letterSpacing: -0.5,
-                        height: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    Text(
-                      "Choose an option below",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      "Upload the photo",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 50),
-                    SizedBox(
-                      width: double.infinity,
-                      child: UploadButton(
-                        onPressed: () => _pickAndAnalyzeImage(false),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      child: CameraButton(
-                        onPressed: () => _pickAndAnalyzeImage(true),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const SizedBox(height: 12),
-                    ImageDisplay(
-                      imageFile: imageFile,
-                      classLabel: _isAnalyzing ? null : (status ?? ''),
-                      confidence: inferenceResult != null
-                          ? (inferenceResult!['confidence'] as double?) ?? 0.0
-                          : 0.0,
-                      extraInfo: _analysisDurationMs != null
-                          ? 'Analyzed in $_analysisDurationMs ms'
-                          : null,
-                      isLoading: _isAnalyzing,
-                    ),
-                    if (!_isAnalyzing && status != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(35, 18, 35, 0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: SizedBox(
-                                width: double.infinity,
-                                height: 0,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    Column(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: contentMaxWidth),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Container(
-                            width: double.infinity,
-                            height: 1,
-                            color: const Color(0xFFE0E0E0),
+                        SizedBox(height: topSpacing),
+                        Container(
+                          width: 130 * uiScale,
+                          height: 130 * uiScale,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E9B31).withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Icon(
+                            Icons.eco,
+                            color: const Color(0xFF1E9B31),
+                            size: 90 * uiScale,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        const ResultsSection(),
+                        SizedBox(height: 40 * uiScale),
+                        Text(
+                          "Upload or Capture\nCorn Leaf Image",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 24 * uiScale,
+                            fontWeight: FontWeight.w900,
+                            color: colorScheme.onSurface,
+                            letterSpacing: -0.5,
+                            height: 1.2,
+                          ),
+                        ),
+                        SizedBox(height: 15 * uiScale),
+                        Text(
+                          "Choose an option below",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 15 * uiScale,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        SizedBox(height: 8 * uiScale),
+                        Text(
+                          "Upload the photo",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12 * uiScale,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        SizedBox(height: 50 * uiScale),
+                        SizedBox(
+                          width: double.infinity,
+                          child: UploadButton(
+                            onPressed: () => _pickAndAnalyzeImage(false),
+                          ),
+                        ),
+                        SizedBox(height: 20 * uiScale),
+                        SizedBox(
+                          width: double.infinity,
+                          child: CameraButton(
+                            onPressed: () => _pickAndAnalyzeImage(true),
+                          ),
+                        ),
+                        SizedBox(height: 20 * uiScale),
+                        SizedBox(height: 12 * uiScale),
+                        ImageDisplay(
+                          imageFile: imageFile,
+                          classLabel: _isAnalyzing ? null : (status ?? ''),
+                          confidence: inferenceResult != null
+                              ? (inferenceResult!['confidence'] as double?) ??
+                                  0.0
+                              : 0.0,
+                          extraInfo: _analysisDurationMs != null
+                              ? 'Analyzed in $_analysisDurationMs ms'
+                              : null,
+                          isLoading: _isAnalyzing,
+                        ),
+                        if (!_isAnalyzing && status != null)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                                35 * uiScale, 18 * uiScale, 35 * uiScale, 0),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    height: 0,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        SizedBox(height: 12 * uiScale),
+                        Column(
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: 20 * uiScale),
+                              child: Container(
+                                width: double.infinity,
+                                height: 1,
+                                color: const Color(0xFFE0E0E0),
+                              ),
+                            ),
+                            SizedBox(height: 6 * uiScale),
+                            const ResultsSection(),
+                          ],
+                        ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),

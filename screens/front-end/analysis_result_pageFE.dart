@@ -30,8 +30,30 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
   bool _isLoading = false;
   String _loadingMessage = 'Please wait...';
 
+  double _uiScale(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.shortestSide >= 600;
+    final isLandscape = size.width > size.height;
+
+    if (!isTablet) return 1.0;
+    return isLandscape ? 0.88 : 0.92;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.shortestSide >= 600;
+    final isLandscape = size.width > size.height;
+    final uiScale = _uiScale(context);
+
+    final contentMaxWidth = isTablet ? (isLandscape ? 760.0 : 660.0) : 560.0;
+    final horizontalPadding = isTablet ? (isLandscape ? 20.0 : 24.0) : 20.0;
+    final verticalPadding = isTablet ? (isLandscape ? 14.0 : 20.0) : 16.0;
+    final imageHeight = (size.height * (isLandscape ? 0.34 : 0.30))
+        .clamp(190.0, isTablet ? 300.0 : 280.0)
+        .toDouble();
+    final buttonHeight = (48 * uiScale).clamp(42.0, 48.0).toDouble();
+
     final colorScheme = Theme.of(context).colorScheme;
 
     return AppLoadingOverlay(
@@ -63,156 +85,157 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
         ),
         body: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.file(
-                    widget.imageFile,
-                    fit: BoxFit.cover,
-                    height: 280,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Disease detected:',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                Text(
-                  widget.diseaseName,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    color: colorScheme.primary,
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                Row(
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: verticalPadding,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: contentMaxWidth),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            widget.onAnalyzedAnotherImage();
-                            Navigator.of(context).pushReplacement(
-                              MaterialPageRoute(
-                                  builder: (_) => const HomePage()),
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF3BA745),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text(
-                            'Analyzed Another Image',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.file(
+                        widget.imageFile,
+                        fit: BoxFit.cover,
+                        height: imageHeight,
+                      ),
+                    ),
+                    SizedBox(height: 16 * uiScale),
+                    Text(
+                      'Disease detected:',
+                      style: TextStyle(
+                        fontSize: 16 * uiScale,
+                        fontWeight: FontWeight.w800,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      widget.diseaseName,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 20 * uiScale,
+                        fontWeight: FontWeight.w900,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                    SizedBox(height: 24 * uiScale),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: buttonHeight,
+                            child: ElevatedButton(
+                              onPressed: () {
+                                widget.onAnalyzedAnotherImage();
+                                Navigator.of(context).pushReplacement(
+                                  MaterialPageRoute(
+                                      builder: (_) => const HomePage()),
+                                );
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF3BA745),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: Text(
+                                'Analyzed Another Image',
+                                style: TextStyle(
+                                  fontSize: 13 * uiScale,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: ElevatedButton(
-                          onPressed: () async {
-                            setState(() {
-                              _isLoading = true;
-                              _loadingMessage = 'Saving result...';
-                            });
-                            await widget.onSaveResult();
-                            if (!mounted) return;
-                            setState(() {
-                              _isLoading = false;
-                            });
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: colorScheme.primaryContainer,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: Text(
-                            'Save Result',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: colorScheme.onPrimaryContainer,
+                    SizedBox(height: 12 * uiScale),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: buttonHeight,
+                            child: ElevatedButton(
+                              onPressed: () async {
+                                setState(() {
+                                  _isLoading = true;
+                                  _loadingMessage = 'Saving result...';
+                                });
+                                await widget.onSaveResult();
+                                if (!mounted) return;
+                                setState(() {
+                                  _isLoading = false;
+                                });
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: colorScheme.primaryContainer,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: Text(
+                                'Save Result',
+                                style: TextStyle(
+                                  fontSize: 14 * uiScale,
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.onPrimaryContainer,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: ElevatedButton(
-                          onPressed: () => _showPDFFormatDialog(context),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: colorScheme.primaryContainer,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: Text(
-                            'Save as PDF',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: colorScheme.onPrimaryContainer,
+                    SizedBox(height: 12 * uiScale),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: buttonHeight,
+                            child: ElevatedButton(
+                              onPressed: () => _showPDFFormatDialog(context),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: colorScheme.primaryContainer,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: Text(
+                                'Save as PDF',
+                                style: TextStyle(
+                                  fontSize: 14 * uiScale,
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.onPrimaryContainer,
+                                ),
+                              ),
                             ),
                           ),
                         ),
+                      ],
+                    ),
+                    SizedBox(height: 12 * uiScale),
+                    Divider(thickness: 1, color: colorScheme.outlineVariant),
+                    SizedBox(height: 10 * uiScale),
+                    Text(
+                      'Disease Description',
+                      style: TextStyle(
+                        fontSize: 16 * uiScale,
+                        fontWeight: FontWeight.w900,
+                        color: colorScheme.onSurface,
                       ),
                     ),
+                    SizedBox(height: 12 * uiScale),
+                    _buildRichDiseaseText(
+                        _getDiseaseDescription(widget.diseaseName)),
+                    SizedBox(height: 28 * uiScale),
                   ],
                 ),
-
-                const SizedBox(height: 12),
-
-                // Disease description
-                Divider(thickness: 1, color: colorScheme.outlineVariant),
-                const SizedBox(height: 10),
-                Text(
-                  'Disease Description',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                _buildRichDiseaseText(
-                    _getDiseaseDescription(widget.diseaseName)),
-                const SizedBox(height: 28),
-              ],
+              ),
             ),
           ),
         ),
@@ -222,16 +245,17 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
 
   Widget _buildRichDiseaseText(String text) {
     final colorScheme = Theme.of(context).colorScheme;
+    final uiScale = _uiScale(context);
 
     final bodyStyle = TextStyle(
-      fontSize: 13.5,
+      fontSize: 13.5 * uiScale,
       fontWeight: FontWeight.w600,
       color: colorScheme.onSurfaceVariant,
       height: 1.4,
     );
 
     final headerStyle = TextStyle(
-      fontSize: 13.5,
+      fontSize: 13.5 * uiScale,
       fontWeight: FontWeight.w900,
       color: colorScheme.onSurface,
       height: 1.4,

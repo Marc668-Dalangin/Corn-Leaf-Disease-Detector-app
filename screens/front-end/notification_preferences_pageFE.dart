@@ -37,6 +37,13 @@ class _NotificationPreferencesPageFEState
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.shortestSide >= 600;
+    final isLandscape = size.width > size.height;
+    final uiScale = isTablet ? (isLandscape ? 0.88 : 0.92) : 1.0;
+    final contentMaxWidth = isTablet ? (isLandscape ? 760.0 : 660.0) : 620.0;
+    final horizontalPadding = isTablet ? (isLandscape ? 20.0 : 24.0) : 20.0;
+
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final secondaryTextColor =
@@ -69,33 +76,47 @@ class _NotificationPreferencesPageFEState
         child: _isLoading
             ? const Center(child: CircularProgressIndicator())
             : Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Reminders',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                  vertical: 20 * uiScale,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: contentMaxWidth),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Reminders',
+                          style: TextStyle(
+                            fontSize: 16 * uiScale,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        SizedBox(height: 12 * uiScale),
+                        Card(
+                          elevation: 0.5,
+                          child: SwitchListTile(
+                            value: _remindWeekly,
+                            onChanged: _setRemindWeekly,
+                            title: Text(
+                              'Remind me weekly to check plants',
+                              style: TextStyle(fontSize: 14 * uiScale),
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: 12 * uiScale),
+                        Text(
+                          'This is a local preference UI (no push notifications implemented in this prototype).',
+                          style: TextStyle(
+                            color: secondaryTextColor,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14 * uiScale,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    Card(
-                      elevation: 0.5,
-                      child: SwitchListTile(
-                        value: _remindWeekly,
-                        onChanged: _setRemindWeekly,
-                        title: const Text('Remind me weekly to check plants'),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'This is a local preference UI (no push notifications implemented in this prototype).',
-                      style: TextStyle(
-                          color: secondaryTextColor,
-                          fontWeight: FontWeight.w600),
-                    ),
-                  ],
+                  ),
                 ),
               ),
       ),
