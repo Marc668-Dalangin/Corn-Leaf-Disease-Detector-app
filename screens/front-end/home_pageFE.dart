@@ -12,6 +12,7 @@ import '../../widgets/camera_button.dart';
 import '../../widgets/image_display.dart';
 import '../../widgets/upload_button.dart';
 import '../../widgets/results_section.dart';
+import '../../widgets/app_loading_overlay.dart';
 
 import 'analysis_result_pageFE.dart';
 import '../login_page.dart';
@@ -53,17 +54,6 @@ class _HomePageFEState extends State<HomePageFE>
       _isAnalyzing = true;
     });
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) {
-        return const Dialog(
-          backgroundColor: Colors.transparent,
-          child: _AnalyzingDialog(),
-        );
-      },
-    );
-
     final selectedImageFile = File(pickedFile.path);
     final stopwatch = Stopwatch()..start();
     final predicted = _randomDisease();
@@ -72,7 +62,6 @@ class _HomePageFEState extends State<HomePageFE>
     final analysisDuration = stopwatch.elapsedMilliseconds;
 
     if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pop();
 
     setState(() {
       imageFile = selectedImageFile;
@@ -292,341 +281,303 @@ class _HomePageFEState extends State<HomePageFE>
     final colorScheme = Theme.of(context).colorScheme;
     final onSurface = colorScheme.onSurface;
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF2F7F39),
-        elevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.menu, color: Colors.white),
-          onPressed: _openDrawer,
-        ),
-        title: const Text(
-          "",
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
+    return AppLoadingOverlay(
+      isLoading: _isAnalyzing,
+      message: 'Analyzing image...',
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF2F7F39),
+          elevation: 0,
+          centerTitle: true,
+          leading: IconButton(
+            icon: const Icon(Icons.menu, color: Colors.white),
+            onPressed: _openDrawer,
           ),
-        ),
-      ),
-      body: Stack(
-        children: [
-          SingleChildScrollView(
-            physics: const ClampingScrollPhysics(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 35.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  const SizedBox(height: 60),
-                  Container(
-                    width: 130,
-                    height: 130,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E9B31).withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: const Icon(
-                      Icons.eco,
-                      color: Color(0xFF1E9B31),
-                      size: 90,
-                    ),
-                  ),
-                  const SizedBox(height: 40),
-                  Text(
-                    "Upload or Capture\nCorn Leaf Image",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: colorScheme.onSurface,
-                      letterSpacing: -0.5,
-                      height: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  Text(
-                    "Choose an option below",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    "Upload the photo",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 50),
-                  SizedBox(
-                    width: double.infinity,
-                    child: UploadButton(
-                      onPressed: () => _pickAndAnalyzeImage(false),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: CameraButton(
-                      onPressed: () => _pickAndAnalyzeImage(true),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const SizedBox(height: 12),
-                  ImageDisplay(
-                    imageFile: imageFile,
-                    classLabel: _isAnalyzing ? null : (status ?? ''),
-                    confidence: inferenceResult != null
-                        ? (inferenceResult!['confidence'] as double?) ?? 0.0
-                        : 0.0,
-                    extraInfo: _analysisDurationMs != null
-                        ? 'Analyzed in $_analysisDurationMs ms'
-                        : null,
-                    isLoading: _isAnalyzing,
-                  ),
-                  if (!_isAnalyzing && status != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(35, 18, 35, 0),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: SizedBox(
-                              width: double.infinity,
-                              height: 0,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                  Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Container(
-                          width: double.infinity,
-                          height: 1,
-                          color: const Color(0xFFE0E0E0),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const ResultsSection(),
-                    ],
-                  ),
-                ],
-              ),
+          title: const Text(
+            "",
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
             ),
           ),
-          if (_isDrawerOpen)
-            GestureDetector(
-              onTap: _closeDrawer,
-              child: AnimatedOpacity(
-                opacity: _isDrawerOpen ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 300),
-                child: Container(color: Colors.black.withOpacity(0.4)),
-              ),
-            ),
-          SlideTransition(
-            position: _slideAnimation,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: SizedBox(
-                width: 260 + 28,
-                height: double.infinity,
-                child: Stack(
+        ),
+        body: Stack(
+          children: [
+            SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 35.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Material(
-                      elevation: 8,
-                      child: Container(
-                        width: 260,
-                        height: double.infinity,
-                        color: colorScheme.surface,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 60),
+                    Container(
+                      width: 130,
+                      height: 130,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E9B31).withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: const Icon(
+                        Icons.eco,
+                        color: Color(0xFF1E9B31),
+                        size: 90,
+                      ),
+                    ),
+                    const SizedBox(height: 40),
+                    Text(
+                      "Upload or Capture\nCorn Leaf Image",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w900,
+                        color: colorScheme.onSurface,
+                        letterSpacing: -0.5,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 15),
+                    Text(
+                      "Choose an option below",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      "Upload the photo",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 50),
+                    SizedBox(
+                      width: double.infinity,
+                      child: UploadButton(
+                        onPressed: () => _pickAndAnalyzeImage(false),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: CameraButton(
+                        onPressed: () => _pickAndAnalyzeImage(true),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
+                    ImageDisplay(
+                      imageFile: imageFile,
+                      classLabel: _isAnalyzing ? null : (status ?? ''),
+                      confidence: inferenceResult != null
+                          ? (inferenceResult!['confidence'] as double?) ?? 0.0
+                          : 0.0,
+                      extraInfo: _analysisDurationMs != null
+                          ? 'Analyzed in $_analysisDurationMs ms'
+                          : null,
+                      isLoading: _isAnalyzing,
+                    ),
+                    if (!_isAnalyzing && status != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(35, 18, 35, 0),
+                        child: Row(
                           children: [
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.only(
-                                top: 60,
-                                bottom: 24,
-                                left: 20,
-                                right: 20,
-                              ),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF2F7F39),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const CircleAvatar(
-                                    radius: 30,
-                                    backgroundColor: Color(0xFF1E9B31),
-                                    child: Icon(
-                                      Icons.person,
-                                      color: Colors.white,
-                                      size: 34,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  const Text(
-                                    'Menu',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
+                            Expanded(
+                              child: SizedBox(
+                                width: double.infinity,
+                                height: 0,
                               ),
                             ),
-                            const SizedBox(height: 16),
-                            const Spacer(),
-                            const Divider(height: 1),
-                            ListTile(
-                              leading: const Icon(Icons.person),
-                              title: Text(
-                                "Profile",
-                                style: TextStyle(
-                                  color: onSurface,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15,
-                                ),
-                              ),
-                              onTap: () {
-                                Navigator.of(context).pushNamed('/profile');
-                                _closeDrawer();
-                              },
-                            ),
-                            ListTile(
-                              leading: const Icon(Icons.notifications),
-                              title: Text(
-                                "Notifications",
-                                style: TextStyle(
-                                  color: onSurface,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15,
-                                ),
-                              ),
-                              onTap: () {
-                                Navigator.of(context)
-                                    .pushNamed('/notification_preferences');
-                                _closeDrawer();
-                              },
-                            ),
-                            ListTile(
-                              leading: const Icon(Icons.dark_mode),
-                              title: Text(
-                                "Theme",
-                                style: TextStyle(
-                                  color: onSurface,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15,
-                                ),
-                              ),
-                              onTap: _showThemeDialog,
-                            ),
-                            const SizedBox(height: 6),
-                            ListTile(
-                              leading:
-                                  const Icon(Icons.logout, color: Colors.red),
-                              title: const Text(
-                                "Logout",
-                                style: TextStyle(
-                                  color: Colors.red,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15,
-                                ),
-                              ),
-                              onTap: _handleLogout,
-                            ),
-                            const SizedBox(height: 20),
                           ],
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: 260,
-                      top: screenHeight / 2 - 30,
-                      child: GestureDetector(
-                        onTap: _closeDrawer,
-                        child: Container(
-                          width: 28,
-                          height: 60,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF2F7F39),
-                            borderRadius: const BorderRadius.only(
-                              topRight: Radius.circular(10),
-                              bottomRight: Radius.circular(10),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.2),
-                                blurRadius: 4,
-                                offset: const Offset(2, 0),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.arrow_back_ios,
-                            color: Colors.white,
-                            size: 16,
+                    const SizedBox(height: 12),
+                    Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Container(
+                            width: double.infinity,
+                            height: 1,
+                            color: const Color(0xFFE0E0E0),
                           ),
                         ),
-                      ),
+                        const SizedBox(height: 6),
+                        const ResultsSection(),
+                      ],
                     ),
                   ],
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AnalyzingDialog extends StatelessWidget {
-  const _AnalyzingDialog();
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 4),
-            const CircularProgressIndicator(),
-            const SizedBox(height: 18),
-            const Text(
-              'Analyzing Image...',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
+            if (_isDrawerOpen)
+              GestureDetector(
+                onTap: _closeDrawer,
+                child: AnimatedOpacity(
+                  opacity: _isDrawerOpen ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 300),
+                  child: Container(color: Colors.black.withOpacity(0.4)),
+                ),
               ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Please wait while we detect disease in the leaf',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Colors.black54,
+            SlideTransition(
+              position: _slideAnimation,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: 260 + 28,
+                  height: double.infinity,
+                  child: Stack(
+                    children: [
+                      Material(
+                        elevation: 8,
+                        child: Container(
+                          width: 260,
+                          height: double.infinity,
+                          color: colorScheme.surface,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.only(
+                                  top: 60,
+                                  bottom: 24,
+                                  left: 20,
+                                  right: 20,
+                                ),
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFF2F7F39),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const CircleAvatar(
+                                      radius: 30,
+                                      backgroundColor: Color(0xFF1E9B31),
+                                      child: Icon(
+                                        Icons.person,
+                                        color: Colors.white,
+                                        size: 34,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    const Text(
+                                      'Menu',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              const Spacer(),
+                              const Divider(height: 1),
+                              ListTile(
+                                leading: const Icon(Icons.person),
+                                title: Text(
+                                  "Profile",
+                                  style: TextStyle(
+                                    color: onSurface,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                onTap: () {
+                                  Navigator.of(context).pushNamed('/profile');
+                                  _closeDrawer();
+                                },
+                              ),
+                              ListTile(
+                                leading: const Icon(Icons.notifications),
+                                title: Text(
+                                  "Notifications",
+                                  style: TextStyle(
+                                    color: onSurface,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                onTap: () {
+                                  Navigator.of(context)
+                                      .pushNamed('/notification_preferences');
+                                  _closeDrawer();
+                                },
+                              ),
+                              ListTile(
+                                leading: const Icon(Icons.dark_mode),
+                                title: Text(
+                                  "Theme",
+                                  style: TextStyle(
+                                    color: onSurface,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                onTap: _showThemeDialog,
+                              ),
+                              const SizedBox(height: 6),
+                              ListTile(
+                                leading:
+                                    const Icon(Icons.logout, color: Colors.red),
+                                title: const Text(
+                                  "Logout",
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                onTap: _handleLogout,
+                              ),
+                              const SizedBox(height: 20),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 260,
+                        top: screenHeight / 2 - 30,
+                        child: GestureDetector(
+                          onTap: _closeDrawer,
+                          child: Container(
+                            width: 28,
+                            height: 60,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF2F7F39),
+                              borderRadius: const BorderRadius.only(
+                                topRight: Radius.circular(10),
+                                bottomRight: Radius.circular(10),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.2),
+                                  blurRadius: 4,
+                                  offset: const Offset(2, 0),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.arrow_back_ios,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              textAlign: TextAlign.center,
             ),
           ],
         ),

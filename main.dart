@@ -8,6 +8,7 @@ import 'screens/home_page.dart';
 import 'firebase_options.dart';
 import 'screens/front-end/profile_and_settings_routes.dart';
 import 'storage/app_settings_storage.dart';
+import 'widgets/app_loading_overlay.dart';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
 
@@ -112,13 +113,7 @@ class AuthWrapper extends StatelessWidget {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF3BA745)),
-              ),
-            ),
-          );
+          return const AppLoadingScreen(message: 'Checking session...');
         }
         if (snapshot.hasError) {
           return const Scaffold(

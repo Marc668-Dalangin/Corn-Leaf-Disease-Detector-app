@@ -3,8 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../services/pdf_service.dart';
+import '../widgets/app_loading_overlay.dart';
 
-class AnalysisDescriptionPage extends StatelessWidget {
+class AnalysisDescriptionPage extends StatefulWidget {
   final String diseaseName;
 
   /// Uploaded image URL for online results.
@@ -21,104 +22,116 @@ class AnalysisDescriptionPage extends StatelessWidget {
   });
 
   @override
+  State<AnalysisDescriptionPage> createState() =>
+      _AnalysisDescriptionPageState();
+}
+
+class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
+  bool _isSavingPdf = false;
+
+  @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF3BA745),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        centerTitle: true,
-        title: Text(
-          diseaseName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
+    return AppLoadingOverlay(
+      isLoading: _isSavingPdf,
+      message: 'Generating PDF...',
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF3BA745),
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          centerTitle: true,
+          title: Text(
+            widget.diseaseName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (localImagePath != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  File(localImagePath!),
-                  fit: BoxFit.cover,
-                  height: 220,
-                  errorBuilder: (context, error, stackTrace) {
-                    return const SizedBox(
-                      height: 220,
-                      child: Center(child: Icon(Icons.broken_image)),
-                    );
-                  },
-                ),
-              )
-            else if (imageUrl != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  imageUrl!,
-                  fit: BoxFit.cover,
-                  height: 220,
-                  errorBuilder: (context, error, stackTrace) {
-                    return const SizedBox(
-                      height: 220,
-                      child: Center(child: Icon(Icons.broken_image)),
-                    );
-                  },
-                ),
-              ),
-            if (localImagePath != null || imageUrl != null)
-              const SizedBox(height: 16),
-            Divider(thickness: 1, color: colorScheme.outlineVariant),
-            const SizedBox(height: 12),
-            Text(
-              'Disease Description',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 10),
-            _buildDescriptionRichText(
-              context,
-              _getDiseaseDescription(diseaseName),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 48,
-              child: ElevatedButton(
-                onPressed: () => _showPDFFormatDialog(context),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.grey.shade400,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.localImagePath != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.file(
+                    File(widget.localImagePath!),
+                    fit: BoxFit.cover,
+                    height: 220,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const SizedBox(
+                        height: 220,
+                        child: Center(child: Icon(Icons.broken_image)),
+                      );
+                    },
+                  ),
+                )
+              else if (widget.imageUrl != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    widget.imageUrl!,
+                    fit: BoxFit.cover,
+                    height: 220,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const SizedBox(
+                        height: 220,
+                        child: Center(child: Icon(Icons.broken_image)),
+                      );
+                    },
                   ),
                 ),
-                child: const Text(
-                  'Save as PDF',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+              if (widget.localImagePath != null || widget.imageUrl != null)
+                const SizedBox(height: 16),
+              Divider(thickness: 1, color: colorScheme.outlineVariant),
+              const SizedBox(height: 12),
+              Text(
+                'Disease Description',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _buildDescriptionRichText(
+                context,
+                _getDiseaseDescription(widget.diseaseName),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: () => _showPDFFormatDialog(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.grey.shade400,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Save as PDF',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -257,38 +270,29 @@ class AnalysisDescriptionPage extends StatelessWidget {
       {required bool isShortFormat}) async {
     if (!context.mounted) return;
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext loadingContext) {
-        return const Dialog(
-          backgroundColor: Colors.transparent,
-          child: Center(
-            child: CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF3BA745)),
-            ),
-          ),
-        );
-      },
-    );
+    setState(() {
+      _isSavingPdf = true;
+    });
 
     try {
-      final description = _getDiseaseDescription(diseaseName);
+      final description = _getDiseaseDescription(widget.diseaseName);
 
       final success = await PDFService.generateAndSavePDF(
-        diseaseName: diseaseName,
+        diseaseName: widget.diseaseName,
         diseaseDescription: description,
-        imagePath: localImagePath,
+        imagePath: widget.localImagePath,
         isShortFormat: isShortFormat,
       );
 
       if (!context.mounted) return;
-      Navigator.of(context, rootNavigator: true).pop(); // Close loading dialog
+      setState(() {
+        _isSavingPdf = false;
+      });
 
       if (success) {
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('PDF saved successfully!'),
             duration: const Duration(seconds: 3),
             backgroundColor: Colors.green,
@@ -297,7 +301,9 @@ class AnalysisDescriptionPage extends StatelessWidget {
       }
     } catch (e) {
       if (!context.mounted) return;
-      Navigator.of(context, rootNavigator: true).pop(); // Close loading dialog
+      setState(() {
+        _isSavingPdf = false;
+      });
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

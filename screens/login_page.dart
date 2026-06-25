@@ -17,6 +17,7 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+  bool _isLoggingIn = false;
 
   Future<String?> _resolveLoginEmail(String identifier) async {
     if (identifier.contains('@')) {
@@ -59,6 +60,8 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> login() async {
+    if (_isLoggingIn) return;
+
     final identifier = emailController.text.trim();
     final password = passwordController.text.trim();
 
@@ -70,6 +73,10 @@ class _LoginPageState extends State<LoginPage> {
       );
       return;
     }
+
+    setState(() {
+      _isLoggingIn = true;
+    });
 
     try {
       final loginEmail = await _resolveLoginEmail(identifier);
@@ -106,6 +113,12 @@ class _LoginPageState extends State<LoginPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Login Failed")),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoggingIn = false;
+        });
+      }
     }
   }
 
@@ -125,6 +138,7 @@ class _LoginPageState extends State<LoginPage> {
         passwordController: passwordController,
         onLoginPressed: login,
         onSignUpPressed: navigateToSignUp,
+        isLoading: _isLoggingIn,
         onForgotPasswordPressed: () {
           Navigator.push(
             context,

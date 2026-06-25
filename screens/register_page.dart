@@ -15,6 +15,7 @@ class _RegisterPageState extends State<RegisterPage> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
+  bool _isRegistering = false;
 
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
@@ -62,6 +63,8 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   Future<void> register() async {
+    if (_isRegistering) return;
+
     final username = usernameController.text.trim();
     final email = emailController.text.trim().toLowerCase();
     final password = passwordController.text.trim();
@@ -101,6 +104,10 @@ class _RegisterPageState extends State<RegisterPage> {
       );
       return;
     }
+
+    setState(() {
+      _isRegistering = true;
+    });
 
     try {
       final existingUsername = await FirebaseFirestore.instance
@@ -157,6 +164,12 @@ class _RegisterPageState extends State<RegisterPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(friendly)),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRegistering = false;
+        });
+      }
     }
   }
 
@@ -198,6 +211,7 @@ class _RegisterPageState extends State<RegisterPage> {
       onTogglePassword: togglePasswordVisibility,
       isConfirmPasswordVisible: _isConfirmPasswordVisible,
       onToggleConfirmPassword: toggleConfirmPasswordVisibility,
+      isLoading: _isRegistering,
     );
   }
 }
