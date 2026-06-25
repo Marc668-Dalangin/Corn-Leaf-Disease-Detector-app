@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'home_page.dart';
 import 'register_page.dart';
 import 'front-end/login_pageFE.dart';
@@ -17,17 +18,88 @@ class _LoginPageState extends State<LoginPage> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
 
+  Future<String?> _resolveLoginEmail(String identifier) async {
+    if (identifier.contains('@')) {
+      return identifier;
+    }
+
+    final normalized = identifier.toLowerCase();
+
+    final exactQuery = await FirebaseFirestore.instance
+        .collection('users')
+        .where('username', isEqualTo: identifier)
+        .limit(1)
+        .get();
+
+    if (exactQuery.docs.isNotEmpty) {
+      final data = exactQuery.docs.first.data();
+      final email = data['email'] as String?;
+      if (email != null && email.trim().isNotEmpty) {
+        return email.trim();
+      }
+    }
+
+    final lowerQuery = await FirebaseFirestore.instance
+        .collection('users')
+        .where('usernameLower', isEqualTo: normalized)
+        .limit(1)
+        .get();
+
+    if (lowerQuery.docs.isEmpty) {
+      return null;
+    }
+
+    final data = lowerQuery.docs.first.data();
+    final email = data['email'] as String?;
+    if (email == null || email.trim().isEmpty) {
+      return null;
+    }
+
+    return email.trim();
+  }
+
   Future<void> login() async {
+    final identifier = emailController.text.trim();
+    final password = passwordController.text.trim();
+
+    if (identifier.isEmpty || password.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Please enter email/username and password.')),
+      );
+      return;
+    }
+
     try {
+      final loginEmail = await _resolveLoginEmail(identifier);
+      if (loginEmail == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Username not found.')),
+        );
+        return;
+      }
+
       await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: emailController.text.trim(),
-        password: passwordController.text.trim(),
+        email: loginEmail,
+        password: password,
       );
 
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const HomePage()),
+      );
+    } on FirebaseException catch (e) {
+      if (!mounted) return;
+
+      final message = e.code == 'permission-denied'
+          ? 'Username login is blocked by Firestore rules. Allow read access for username lookup.'
+          : 'Login Failed';
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
       );
     } catch (e) {
       if (!mounted) return;

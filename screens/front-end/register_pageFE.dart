@@ -27,6 +27,26 @@ class RegisterPageFE extends StatelessWidget {
     required this.onToggleConfirmPassword,
   });
 
+  ({String label, Color color, double level}) _passwordStrength(String value) {
+    if (value.isEmpty) {
+      return (label: 'Poor', color: const Color(0xFFE53935), level: 0.0);
+    }
+
+    var score = 0;
+    if (value.length >= 8) score++;
+    if (RegExp(r'[A-Z]').hasMatch(value)) score++;
+    if (RegExp(r'\d').hasMatch(value)) score++;
+    if (RegExp(r'[^A-Za-z0-9]').hasMatch(value)) score++;
+
+    if (score <= 1) {
+      return (label: 'Poor', color: const Color(0xFFE53935), level: 0.33);
+    }
+    if (score <= 3) {
+      return (label: 'Strong', color: const Color(0xFFFB8C00), level: 0.66);
+    }
+    return (label: 'Very Strong', color: const Color(0xFF2E7D32), level: 1.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -104,7 +124,7 @@ class RegisterPageFE extends StatelessWidget {
               _buildLabeledTextField(
                 labelText: "Email",
                 controller: emailController,
-                hintText: "Enter your Email",
+                hintText: "Enter your Gmail (example@gmail.com)",
                 icon: Icons.mail_outline,
               ),
               const SizedBox(height: 20),
@@ -117,6 +137,38 @@ class RegisterPageFE extends StatelessWidget {
                 isPasswordField: true,
                 isVisible: isPasswordVisible,
                 onToggleVisibility: onTogglePassword,
+              ),
+              const SizedBox(height: 8),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: passwordController,
+                builder: (context, value, _) {
+                  final strength = _passwordStrength(value.text);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: strength.level,
+                          minHeight: 8,
+                          backgroundColor: const Color(0xFFE0E0E0),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            strength.color,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Password Strength: ${strength.label}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: strength.color,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 20),
 

@@ -14,22 +14,82 @@ class _RegisterPageState extends State<RegisterPage> {
   final usernameController = TextEditingController();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
-  final confirmPasswordController =
-      TextEditingController();
+  final confirmPasswordController = TextEditingController();
 
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
 
+  String? _validateUsername(String username) {
+    if (username.isEmpty) {
+      return 'Username is required.';
+    }
+    if (username.length < 5) {
+      return 'Username must be at least 5 characters.';
+    }
+    if (!RegExp(r'[A-Z]').hasMatch(username)) {
+      return 'Username must include at least one uppercase letter.';
+    }
+    if (!RegExp(r'\d').hasMatch(username)) {
+      return 'Username must include at least one number.';
+    }
+    return null;
+  }
+
+  String? _validateEmail(String email) {
+    if (email.isEmpty) {
+      return 'Email is required.';
+    }
+    if (!RegExp(r'^[A-Za-z0-9._%+-]+@gmail\.com$').hasMatch(email)) {
+      return 'Only @gmail.com email is allowed.';
+    }
+    return null;
+  }
+
+  String? _validatePassword(String password) {
+    if (password.isEmpty) {
+      return 'Password is required.';
+    }
+    if (password.length < 8) {
+      return 'Password must be at least 8 characters.';
+    }
+    if (!RegExp(r'[A-Z]').hasMatch(password) ||
+        !RegExp(r'[a-z]').hasMatch(password) ||
+        !RegExp(r'\d').hasMatch(password) ||
+        !RegExp(r'[^A-Za-z0-9]').hasMatch(password)) {
+      return 'Password must include uppercase, lowercase, number, and symbol.';
+    }
+    return null;
+  }
+
   Future<void> register() async {
     final username = usernameController.text.trim();
-    final email = emailController.text.trim();
+    final email = emailController.text.trim().toLowerCase();
     final password = passwordController.text.trim();
     final confirmPassword = confirmPasswordController.text.trim();
 
-    if (username.isEmpty) {
+    final usernameError = _validateUsername(username);
+    if (usernameError != null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Username is required.')),
+        SnackBar(content: Text(usernameError)),
+      );
+      return;
+    }
+
+    final emailError = _validateEmail(email);
+    if (emailError != null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(emailError)),
+      );
+      return;
+    }
+
+    final passwordError = _validatePassword(password);
+    if (passwordError != null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(passwordError)),
       );
       return;
     }
@@ -43,6 +103,20 @@ class _RegisterPageState extends State<RegisterPage> {
     }
 
     try {
+      final existingUsername = await FirebaseFirestore.instance
+          .collection('users')
+          .where('usernameLower', isEqualTo: username.toLowerCase())
+          .limit(1)
+          .get();
+
+      if (existingUsername.docs.isNotEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Username already exists.')),
+        );
+        return;
+      }
+
       final userCredential =
           await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: email,
@@ -61,6 +135,7 @@ class _RegisterPageState extends State<RegisterPage> {
       await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
         'uid': user.uid,
         'username': username,
+        'usernameLower': username.toLowerCase(),
         'email': email,
         'createdAt': FieldValue.serverTimestamp(),
       });

@@ -49,7 +49,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const SizedBox(height: 40),
-
               Container(
                 width: 130,
                 height: 130,
@@ -64,7 +63,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
                 ),
               ),
               const SizedBox(height: 25),
-
               const Text(
                 "Welcome Back",
                 style: TextStyle(
@@ -84,16 +82,14 @@ class _LoginPageFEState extends State<LoginPageFE> {
                 ),
               ),
               const SizedBox(height: 40),
-
               _buildLabeledTextField(
-                labelText: "Email",
+                labelText: "Email or Username",
                 controller: widget.emailController,
-                hintText: "Enter your Email",
+                hintText: "Enter your Email or Username",
                 icon: Icons.mail_outline,
                 obscureText: false,
               ),
               const SizedBox(height: 20),
-
               _buildLabeledTextField(
                 labelText: "Password",
                 controller: widget.passwordController,
@@ -112,7 +108,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
                   ),
                 ),
               ),
-
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
@@ -127,9 +122,7 @@ class _LoginPageFEState extends State<LoginPageFE> {
                   ),
                 ),
               ),
-
               const SizedBox(height: 10),
-
               SizedBox(
                 width: double.infinity,
                 height: 55,
@@ -154,7 +147,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
                 ),
               ),
               const SizedBox(height: 35),
-
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -185,7 +177,6 @@ class _LoginPageFEState extends State<LoginPageFE> {
                 ],
               ),
               const SizedBox(height: 25),
-
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
