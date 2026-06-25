@@ -207,6 +207,16 @@ class _HomePageFEState extends State<HomePageFE>
   }
 
   Future<void> _handleLogout() async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginPage()),
+      );
+      return;
+    }
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -233,7 +243,7 @@ class _HomePageFEState extends State<HomePageFE>
       if (mounted) {
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => const LoginPage()),
+          MaterialPageRoute(builder: (_) => const AuthWrapper()),
         );
       }
     }
@@ -280,6 +290,8 @@ class _HomePageFEState extends State<HomePageFE>
     final status = inferenceResult?['status'] as String?;
     final colorScheme = Theme.of(context).colorScheme;
     final onSurface = colorScheme.onSurface;
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final isGuest = currentUser == null;
 
     return AppLoadingOverlay(
       isLoading: _isAnalyzing,
@@ -468,12 +480,24 @@ class _HomePageFEState extends State<HomePageFE>
                                       ),
                                     ),
                                     const SizedBox(height: 10),
-                                    const Text(
-                                      'Menu',
-                                      style: TextStyle(
+                                    Text(
+                                      isGuest ? 'Guest Menu' : 'Menu',
+                                      style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 20,
                                         fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      isGuest
+                                          ? 'You are browsing without an account'
+                                          : (currentUser.email ??
+                                              'Signed in account'),
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ],
@@ -527,11 +551,12 @@ class _HomePageFEState extends State<HomePageFE>
                               ),
                               const SizedBox(height: 6),
                               ListTile(
-                                leading:
-                                    const Icon(Icons.logout, color: Colors.red),
-                                title: const Text(
-                                  "Logout",
-                                  style: TextStyle(
+                                leading: Icon(
+                                    isGuest ? Icons.login : Icons.logout,
+                                    color: Colors.red),
+                                title: Text(
+                                  isGuest ? "Login" : "Logout",
+                                  style: const TextStyle(
                                     color: Colors.red,
                                     fontWeight: FontWeight.w600,
                                     fontSize: 15,

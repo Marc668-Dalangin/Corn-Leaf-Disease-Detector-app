@@ -37,20 +37,29 @@ class _NotificationPreferencesPageFEState
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final secondaryTextColor =
+        theme.textTheme.bodyMedium?.color?.withOpacity(0.75) ?? Colors.grey;
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF2F7F39),
+        backgroundColor:
+            theme.appBarTheme.backgroundColor ?? colorScheme.primary,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
+          icon: Icon(
+            Icons.arrow_back_ios,
+            color: theme.appBarTheme.foregroundColor ?? colorScheme.onPrimary,
+          ),
           onPressed: () => Navigator.of(context).pop(),
         ),
         centerTitle: true,
-        title: const Text(
+        title: Text(
           'Notifications',
           style: TextStyle(
-            color: Colors.white,
+            color: theme.appBarTheme.foregroundColor ?? colorScheme.onPrimary,
             fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
@@ -83,7 +92,8 @@ class _NotificationPreferencesPageFEState
                     Text(
                       'This is a local preference UI (no push notifications implemented in this prototype).',
                       style: TextStyle(
-                          color: Colors.grey[700], fontWeight: FontWeight.w600),
+                          color: secondaryTextColor,
+                          fontWeight: FontWeight.w600),
                     ),
                   ],
                 ),

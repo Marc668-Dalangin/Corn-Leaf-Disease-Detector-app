@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'theme/app_theme.dart';
 import 'screens/login_page.dart';
 import 'screens/home_page.dart';
+import 'screens/welcome_choice_page.dart';
 import 'firebase_options.dart';
 import 'screens/front-end/profile_and_settings_routes.dart';
 import 'storage/app_settings_storage.dart';
@@ -123,7 +124,7 @@ class AuthWrapper extends StatelessWidget {
         if (snapshot.hasData) {
           return const HomePage();
         }
-        return const LoginPage();
+        return const WelcomeChoicePage();
       },
     );
   }
