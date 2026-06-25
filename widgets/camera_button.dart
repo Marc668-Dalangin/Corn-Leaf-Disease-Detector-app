@@ -11,6 +11,9 @@ class CameraButton extends StatelessWidget {
       label: const Text("Use Camera"),
       style: ElevatedButton.styleFrom(
         minimumSize: const Size(double.infinity, 50),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
       ),
       onPressed: onPressed,
     );

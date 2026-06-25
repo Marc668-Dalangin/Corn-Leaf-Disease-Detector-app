@@ -353,7 +353,7 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('PDF saved successfully!'),
-            duration: const Duration(seconds: 3),
+            duration: Duration(seconds: 3),
             backgroundColor: Colors.green,
           ),
         );

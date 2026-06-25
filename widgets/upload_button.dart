@@ -11,6 +11,9 @@ class UploadButton extends StatelessWidget {
       label: const Text("Upload Photo"),
       style: ElevatedButton.styleFrom(
         minimumSize: const Size(double.infinity, 50),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
       ),
       onPressed: onPressed,
     );
