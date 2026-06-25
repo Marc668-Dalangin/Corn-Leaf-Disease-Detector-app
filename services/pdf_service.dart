@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
@@ -35,98 +36,45 @@ class PDFService {
       final margins = isShortFormat ? 25.0 : 25.0;
 
       pdf.addPage(
-        pw.Page(
+        pw.MultiPage(
           pageFormat: pageFormat,
           margin: pw.EdgeInsets.all(margins),
+          maxPages: 500,
           build: (pw.Context context) {
-            return pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Container(
-                  width: double.infinity,
-                  padding: pw.EdgeInsets.all(10),
-                  decoration: pw.BoxDecoration(
-                    border: pw.Border.all(color: PdfColors.green700, width: 2),
-                    borderRadius: pw.BorderRadius.circular(5),
-                  ),
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        'Disease Detection Report',
-                        style: pw.TextStyle(
-                          fontSize: isShortFormat ? 14 : 18,
-                          fontWeight: pw.FontWeight.bold,
-                          color: PdfColors.green700,
-                        ),
+            return <pw.Widget>[
+              pw.Container(
+                width: double.infinity,
+                padding: pw.EdgeInsets.all(10),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.green700, width: 2),
+                  borderRadius: pw.BorderRadius.circular(5),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'Disease Detection Report',
+                      style: pw.TextStyle(
+                        fontSize: isShortFormat ? 14 : 18,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.green700,
                       ),
-                      pw.SizedBox(height: 5),
-                      pw.Text(
-                        'Generated: $formattedDate',
-                        style: pw.TextStyle(
-                          fontSize: isShortFormat ? 9 : 11,
-                          color: PdfColors.grey700,
-                        ),
+                    ),
+                    pw.SizedBox(height: 5),
+                    pw.Text(
+                      'Generated: $formattedDate',
+                      style: pw.TextStyle(
+                        fontSize: isShortFormat ? 9 : 11,
+                        color: PdfColors.grey700,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                pw.SizedBox(height: isShortFormat ? 10 : 15),
-
-                if (imageProvider != null) ...[
-                  pw.Text(
-                    'Disease Image:',
-                    style: pw.TextStyle(
-                      fontSize: isShortFormat ? 11 : 13,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.black,
-                    ),
-                  ),
-                  pw.SizedBox(height: 8),
-                  pw.Container(
-                    constraints: pw.BoxConstraints(
-                      maxHeight: isShortFormat ? 150 : 250,
-                      maxWidth: double.infinity,
-                    ),
-                    child: pw.Image(imageProvider),
-                  ),
-                  pw.SizedBox(height: isShortFormat ? 8 : 12),
-                  pw.Divider(color: PdfColors.grey300),
-                  pw.SizedBox(height: isShortFormat ? 8 : 12),
-                ],
-
+              ),
+              pw.SizedBox(height: isShortFormat ? 10 : 15),
+              if (imageProvider != null) ...[
                 pw.Text(
-                  'Detected Disease:',
-                  style: pw.TextStyle(
-                    fontSize: isShortFormat ? 11 : 13,
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.black,
-                  ),
-                ),
-                pw.SizedBox(height: 5),
-                pw.Container(
-                  width: double.infinity,
-                  padding: pw.EdgeInsets.all(10),
-                  decoration: pw.BoxDecoration(
-                    color: PdfColors.green50,
-                    border: pw.Border.all(color: PdfColors.green700, width: 1),
-                    borderRadius: pw.BorderRadius.circular(3),
-                  ),
-                  child: pw.Text(
-                    diseaseName,
-                    style: pw.TextStyle(
-                      fontSize: isShortFormat ? 12 : 14,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.green700,
-                    ),
-                  ),
-                ),
-                pw.SizedBox(height: isShortFormat ? 8 : 12),
-                pw.Divider(color: PdfColors.grey300),
-                pw.SizedBox(height: isShortFormat ? 8 : 12),
-
-                pw.Text(
-                  'Disease Description:',
+                  'Disease Image:',
                   style: pw.TextStyle(
                     fontSize: isShortFormat ? 11 : 13,
                     fontWeight: pw.FontWeight.bold,
@@ -134,38 +82,32 @@ class PDFService {
                   ),
                 ),
                 pw.SizedBox(height: 8),
-                pw.Text(
-                  _cleanDescription(diseaseDescription, isShortFormat),
-                  style: pw.TextStyle(
-                    fontSize: isShortFormat ? 9 : 11,
-                    height: 1.4,
-                    color: PdfColors.grey800,
-                  ),
-                  textAlign: pw.TextAlign.justify,
-                ),
-
-                pw.Spacer(),
-
-                pw.Container(
+                pw.SizedBox(
+                  height: isShortFormat ? 120 : 170,
                   width: double.infinity,
-                  padding: pw.EdgeInsets.only(top: 10),
-                  decoration: pw.BoxDecoration(
-                    border: pw.Border(
-                      top: pw.BorderSide(color: PdfColors.grey300, width: 1),
-                    ),
-                  ),
-                  child: pw.Text(
-                    'This report was automatically generated. For detailed information, consult agricultural specialists.',
-                    style: pw.TextStyle(
-                      fontSize: isShortFormat ? 8 : 10,
-                      color: PdfColors.grey600,
-                      fontStyle: pw.FontStyle.italic,
-                    ),
-                    textAlign: pw.TextAlign.center,
+                  child: pw.FittedBox(
+                    fit: pw.BoxFit.contain,
+                    child: pw.Image(imageProvider),
                   ),
                 ),
+                pw.SizedBox(height: isShortFormat ? 8 : 12),
+                pw.Divider(color: PdfColors.grey300),
+                pw.SizedBox(height: isShortFormat ? 8 : 12),
               ],
-            );
+              pw.Text(
+                'Disease Description:',
+                style: pw.TextStyle(
+                  fontSize: isShortFormat ? 11 : 13,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.black,
+                ),
+              ),
+              pw.SizedBox(height: 8),
+              ..._buildDescriptionWidgets(
+                _cleanDescription(diseaseDescription, isShortFormat),
+                isShortFormat: isShortFormat,
+              ),
+            ];
           },
         ),
       );
@@ -220,95 +162,45 @@ class PDFService {
       final margins = isShortFormat ? 25.0 : 25.0;
 
       pdf.addPage(
-        pw.Page(
+        pw.MultiPage(
           pageFormat: pageFormat,
           margin: pw.EdgeInsets.all(margins),
+          maxPages: 500,
           build: (pw.Context context) {
-            return pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Container(
-                  width: double.infinity,
-                  padding: pw.EdgeInsets.all(10),
-                  decoration: pw.BoxDecoration(
-                    border: pw.Border.all(color: PdfColors.green700, width: 2),
-                    borderRadius: pw.BorderRadius.circular(5),
-                  ),
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        'Disease Detection Report',
-                        style: pw.TextStyle(
-                          fontSize: isShortFormat ? 14 : 18,
-                          fontWeight: pw.FontWeight.bold,
-                          color: PdfColors.green700,
-                        ),
+            return <pw.Widget>[
+              pw.Container(
+                width: double.infinity,
+                padding: pw.EdgeInsets.all(10),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.green700, width: 2),
+                  borderRadius: pw.BorderRadius.circular(5),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'Disease Detection Report',
+                      style: pw.TextStyle(
+                        fontSize: isShortFormat ? 14 : 18,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.green700,
                       ),
-                      pw.SizedBox(height: 5),
-                      pw.Text(
-                        'Generated: $formattedDate',
-                        style: pw.TextStyle(
-                          fontSize: isShortFormat ? 9 : 11,
-                          color: PdfColors.grey700,
-                        ),
+                    ),
+                    pw.SizedBox(height: 5),
+                    pw.Text(
+                      'Generated: $formattedDate',
+                      style: pw.TextStyle(
+                        fontSize: isShortFormat ? 9 : 11,
+                        color: PdfColors.grey700,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                pw.SizedBox(height: isShortFormat ? 10 : 15),
-                if (imageProvider != null) ...[
-                  pw.Text(
-                    'Disease Image:',
-                    style: pw.TextStyle(
-                      fontSize: isShortFormat ? 11 : 13,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.black,
-                    ),
-                  ),
-                  pw.SizedBox(height: 8),
-                  pw.Container(
-                    constraints: pw.BoxConstraints(
-                      maxHeight: isShortFormat ? 150 : 250,
-                      maxWidth: double.infinity,
-                    ),
-                    child: pw.Image(imageProvider),
-                  ),
-                  pw.SizedBox(height: isShortFormat ? 8 : 12),
-                  pw.Divider(color: PdfColors.grey300),
-                  pw.SizedBox(height: isShortFormat ? 8 : 12),
-                ],
+              ),
+              pw.SizedBox(height: isShortFormat ? 10 : 15),
+              if (imageProvider != null) ...[
                 pw.Text(
-                  'Detected Disease:',
-                  style: pw.TextStyle(
-                    fontSize: isShortFormat ? 11 : 13,
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.black,
-                  ),
-                ),
-                pw.SizedBox(height: 5),
-                pw.Container(
-                  width: double.infinity,
-                  padding: pw.EdgeInsets.all(10),
-                  decoration: pw.BoxDecoration(
-                    color: PdfColors.green50,
-                    border: pw.Border.all(color: PdfColors.green700, width: 1),
-                    borderRadius: pw.BorderRadius.circular(3),
-                  ),
-                  child: pw.Text(
-                    diseaseName,
-                    style: pw.TextStyle(
-                      fontSize: isShortFormat ? 12 : 14,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.green700,
-                    ),
-                  ),
-                ),
-                pw.SizedBox(height: isShortFormat ? 8 : 12),
-                pw.Divider(color: PdfColors.grey300),
-                pw.SizedBox(height: isShortFormat ? 8 : 12),
-                pw.Text(
-                  'Disease Description:',
+                  'Disease Image:',
                   style: pw.TextStyle(
                     fontSize: isShortFormat ? 11 : 13,
                     fontWeight: pw.FontWeight.bold,
@@ -316,36 +208,32 @@ class PDFService {
                   ),
                 ),
                 pw.SizedBox(height: 8),
-                pw.Text(
-                  _cleanDescription(diseaseDescription, isShortFormat),
-                  style: pw.TextStyle(
-                    fontSize: isShortFormat ? 9 : 11,
-                    height: 1.4,
-                    color: PdfColors.grey800,
-                  ),
-                  textAlign: pw.TextAlign.justify,
-                ),
-                pw.Spacer(),
-                pw.Container(
+                pw.SizedBox(
+                  height: isShortFormat ? 120 : 170,
                   width: double.infinity,
-                  padding: pw.EdgeInsets.only(top: 10),
-                  decoration: pw.BoxDecoration(
-                    border: pw.Border(
-                      top: pw.BorderSide(color: PdfColors.grey300, width: 1),
-                    ),
-                  ),
-                  child: pw.Text(
-                    'This report was automatically generated. For detailed information, consult agricultural specialists.',
-                    style: pw.TextStyle(
-                      fontSize: isShortFormat ? 8 : 10,
-                      color: PdfColors.grey600,
-                      fontStyle: pw.FontStyle.italic,
-                    ),
-                    textAlign: pw.TextAlign.center,
+                  child: pw.FittedBox(
+                    fit: pw.BoxFit.contain,
+                    child: pw.Image(imageProvider),
                   ),
                 ),
+                pw.SizedBox(height: isShortFormat ? 8 : 12),
+                pw.Divider(color: PdfColors.grey300),
+                pw.SizedBox(height: isShortFormat ? 8 : 12),
               ],
-            );
+              pw.Text(
+                'Disease Description:',
+                style: pw.TextStyle(
+                  fontSize: isShortFormat ? 11 : 13,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.black,
+                ),
+              ),
+              pw.SizedBox(height: 8),
+              ..._buildDescriptionWidgets(
+                _cleanDescription(diseaseDescription, isShortFormat),
+                isShortFormat: isShortFormat,
+              ),
+            ];
           },
         ),
       );
@@ -359,15 +247,110 @@ class PDFService {
   }
 
   static String _cleanDescription(String description, bool isShortFormat) {
-    String cleaned = description.replaceAll('\n\n', '\n').trim();
+    String cleaned = description.replaceAll('\r\n', '\n').trim();
+    cleaned = cleaned
+        .split('\n')
+        .map(_splitLongTokens)
+        .join('\n')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n');
 
     if (isShortFormat) {
+      cleaned = cleaned.replaceAll('\n\n', '\n');
       if (cleaned.length > 1000) {
         cleaned = '${cleaned.substring(0, 1000)}...';
       }
     }
 
+    // Safety cap to avoid pathological content causing PDF pagination failures.
+    if (cleaned.length > 30000) {
+      cleaned =
+          '${cleaned.substring(0, 30000)}\n\n[Description trimmed for PDF stability]';
+    }
+
     return cleaned;
+  }
+
+  static String _splitLongTokens(String line) {
+    final tokens = line.split(' ');
+    final normalized = tokens.map((token) {
+      if (token.length <= 45) return token;
+      final buffer = StringBuffer();
+      for (int i = 0; i < token.length; i += 45) {
+        final end = math.min(i + 45, token.length);
+        if (i > 0) buffer.write(' ');
+        buffer.write(token.substring(i, end));
+      }
+      return buffer.toString();
+    }).toList();
+
+    return normalized.join(' ');
+  }
+
+  static List<pw.Widget> _buildDescriptionWidgets(
+    String description, {
+    required bool isShortFormat,
+  }) {
+    final style = pw.TextStyle(
+      fontSize: isShortFormat ? 9 : 11,
+      height: 1.4,
+      color: PdfColors.grey800,
+    );
+
+    final paragraphs = description
+        .split(RegExp(r'\n\s*\n'))
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+
+    final widgets = <pw.Widget>[];
+    for (final paragraph in paragraphs) {
+      final chunks = _chunkText(paragraph, 700);
+      for (final chunk in chunks) {
+        widgets.add(
+          pw.Text(
+            chunk,
+            style: style,
+            textAlign: pw.TextAlign.justify,
+          ),
+        );
+      }
+      widgets.add(pw.SizedBox(height: 6));
+    }
+
+    if (widgets.isEmpty) {
+      widgets.add(
+        pw.Text(
+          'No description available.',
+          style: style,
+        ),
+      );
+    }
+
+    return widgets;
+  }
+
+  static List<String> _chunkText(String input, int maxLen) {
+    if (input.length <= maxLen) {
+      return <String>[input];
+    }
+
+    final chunks = <String>[];
+    int start = 0;
+    while (start < input.length) {
+      int end = math.min(start + maxLen, input.length);
+      if (end < input.length) {
+        final splitAt = input.lastIndexOf(' ', end);
+        if (splitAt > start + 50) {
+          end = splitAt;
+        }
+      }
+      chunks.add(input.substring(start, end).trim());
+      start = end;
+      while (start < input.length && input[start] == ' ') {
+        start++;
+      }
+    }
+    return chunks.where((c) => c.isNotEmpty).toList();
   }
 
   static Future<String> _getDownloadPath() async {

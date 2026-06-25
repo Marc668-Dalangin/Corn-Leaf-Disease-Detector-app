@@ -40,8 +40,7 @@ class OfflineAnalysisStorage {
           await newFile.parent.create(recursive: true);
           await oldFile.copy(newFile.path);
         }
-      } catch (_) {
-      }
+      } catch (_) {}
     }
 
     if (!await newFile.exists()) {
@@ -112,6 +111,15 @@ class OfflineAnalysisStorage {
   Future<List<OfflineAnalysisRecord>> getPending() async {
     final records = await _readAll();
     final filtered = records.where((r) => r.status == 'pending').toList();
+    filtered.sort((a, b) => a.createdAtMs.compareTo(b.createdAtMs));
+    return filtered;
+  }
+
+  Future<List<OfflineAnalysisRecord>> getSyncQueue() async {
+    final records = await _readAll();
+    final filtered = records
+        .where((r) => r.status == 'pending' || r.status == 'failed')
+        .toList();
     filtered.sort((a, b) => a.createdAtMs.compareTo(b.createdAtMs));
     return filtered;
   }

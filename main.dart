@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'theme/app_theme.dart';
@@ -10,12 +11,15 @@ import 'screens/front-end/profile_and_settings_routes.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 
 Future<void> _activateAppCheck() async {
+  if (kDebugMode) {
+    return;
+  }
+
   try {
     await FirebaseAppCheck.instance.activate(
       androidProvider: AndroidProvider.playIntegrity,
     );
   } catch (e) {
-    // no-op
     debugPrint('App Check activation skipped: $e');
   }
 }
@@ -24,9 +28,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  await FirebaseAppCheck.instance.activate(
-    androidProvider: AndroidProvider.playIntegrity,
-  );
+  await _activateAppCheck();
 
   runApp(const App());
 }

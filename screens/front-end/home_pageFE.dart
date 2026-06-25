@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 
 import 'dart:math';
 
@@ -17,6 +18,7 @@ import '../login_page.dart';
 
 import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_image_store.dart';
+import '../../storage/offline_sync_service.dart';
 
 class HomePageFE extends StatefulWidget {
   const HomePageFE({super.key});
@@ -81,10 +83,6 @@ class _HomePageFEState extends State<HomePageFE>
     // No ML/image processing pipeline: always accept the selected image.
 
     if (mounted) {
-      await _saveAnalysisResultToJson(selectedImageFile, predicted, confidence);
-
-      if (!mounted) return;
-
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => AnalysisResultPageFE(
@@ -98,6 +96,11 @@ class _HomePageFEState extends State<HomePageFE>
             },
           ),
         ),
+      );
+
+      // Do not block navigation while offline/local save + sync runs.
+      unawaited(
+        _saveAnalysisResultToJson(selectedImageFile, predicted, confidence),
       );
     }
   }
@@ -114,9 +117,8 @@ class _HomePageFEState extends State<HomePageFE>
       return;
     }
 
-    final uid = user.uid;
-
     try {
+      final uid = user.uid;
       final localImagePath = await OfflineImageStore.instance
           .saveImageFile(sourceImage: imageFile, uid: uid);
 
@@ -127,16 +129,20 @@ class _HomePageFEState extends State<HomePageFE>
         localImagePath: localImagePath,
       );
 
+      // Best-effort background sync. Local save should succeed even without cloud.
+      unawaited(OfflineSyncService.instance.syncPending());
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Saved locally (JSON).')),
+          const SnackBar(
+            content: Text('Saved locally.'),
+          ),
         );
       }
     } catch (e) {
-      debugPrint('Failed to store offline result: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save result locally: $e')),
+          SnackBar(content: Text('Failed to save result: $e')),
         );
       }
     }
@@ -181,6 +187,16 @@ class _HomePageFEState extends State<HomePageFE>
         curve: Curves.easeInOut,
       ),
     );
+
+    _syncLegacyPendingResults();
+  }
+
+  Future<void> _syncLegacyPendingResults() async {
+    try {
+      await OfflineSyncService.instance.syncPending();
+    } catch (e) {
+      debugPrint('Legacy pending sync failed: $e');
+    }
   }
 
   @override
@@ -352,7 +368,6 @@ class _HomePageFEState extends State<HomePageFE>
                         ],
                       ),
                     ),
-
                   const SizedBox(height: 12),
                   Column(
                     children: [
@@ -372,7 +387,6 @@ class _HomePageFEState extends State<HomePageFE>
               ),
             ),
           ),
-
           if (_isDrawerOpen)
             GestureDetector(
               onTap: _closeDrawer,
@@ -382,7 +396,6 @@ class _HomePageFEState extends State<HomePageFE>
                 child: Container(color: Colors.black.withOpacity(0.4)),
               ),
             ),
-
           SlideTransition(
             position: _slideAnimation,
             child: Align(

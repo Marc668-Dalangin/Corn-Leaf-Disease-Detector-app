@@ -282,28 +282,19 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('Choose PDF Format'),
-          content: const Text(
-            'Select the format for your disease report PDF:',
-          ),
+          title: const Text('Save as PDF'),
+          content: const Text('Do you want to save this report as PDF?'),
           actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                _savePDF(context, isShortFormat: true);
-              },
-              child: const Text('Short Format (A5)'),
-            ),
             TextButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
                 _savePDF(context, isShortFormat: false);
               },
-              child: const Text('Full Format (A4)'),
+              child: const Text('Yes'),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancel'),
+              child: const Text('No'),
             ),
           ],
         );
@@ -346,10 +337,8 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
       if (success) {
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'PDF saved successfully! (${isShortFormat ? 'Short' : 'Full'} Format)',
-            ),
+          const SnackBar(
+            content: Text('PDF saved successfully!'),
             duration: const Duration(seconds: 3),
             backgroundColor: Colors.green,
           ),
