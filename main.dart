@@ -7,6 +7,7 @@ import 'screens/login_page.dart';
 import 'screens/home_page.dart';
 import 'firebase_options.dart';
 import 'screens/front-end/profile_and_settings_routes.dart';
+import 'storage/app_settings_storage.dart';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
 
@@ -33,8 +34,60 @@ void main() async {
   runApp(const App());
 }
 
-class App extends StatelessWidget {
+class App extends StatefulWidget {
   const App({super.key});
+
+  static _AppState? of(BuildContext context) {
+    return context.findAncestorStateOfType<_AppState>();
+  }
+
+  @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> {
+  ThemeMode _themeMode = ThemeMode.light;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadThemeMode();
+  }
+
+  Future<void> _loadThemeMode() async {
+    final stored = await AppSettingsStorage.instance.getThemeMode();
+    if (!mounted) return;
+    setState(() {
+      _themeMode = _themeModeFromString(stored);
+    });
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    setState(() {
+      _themeMode = mode;
+    });
+    await AppSettingsStorage.instance.setThemeMode(_themeModeToString(mode));
+  }
+
+  ThemeMode _themeModeFromString(String? value) {
+    switch (value) {
+      case 'dark':
+        return ThemeMode.dark;
+      case 'light':
+      default:
+        return ThemeMode.light;
+    }
+  }
+
+  String _themeModeToString(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.dark:
+        return 'dark';
+      case ThemeMode.light:
+      case ThemeMode.system:
+        return 'light';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +95,7 @@ class App extends StatelessWidget {
       title: 'Corn Leaf Disease Detection',
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.system,
+      themeMode: _themeMode,
       home: const AuthWrapper(),
       routes: ProfileAndSettingsRoutes.routes,
       debugShowCheckedModeBanner: false,

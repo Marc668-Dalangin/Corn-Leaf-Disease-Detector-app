@@ -22,8 +22,10 @@ class AnalysisDescriptionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: const Color(0xFF3BA745),
         elevation: 0,
@@ -80,18 +82,21 @@ class AnalysisDescriptionPage extends StatelessWidget {
               ),
             if (localImagePath != null || imageUrl != null)
               const SizedBox(height: 16),
-            const Divider(thickness: 1, color: Colors.black12),
+            Divider(thickness: 1, color: colorScheme.outlineVariant),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'Disease Description',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w900,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 10),
-            _buildDescriptionRichText(_getDiseaseDescription(diseaseName)),
+            _buildDescriptionRichText(
+              context,
+              _getDiseaseDescription(diseaseName),
+            ),
             const SizedBox(height: 20),
             SizedBox(
               height: 48,
@@ -119,7 +124,9 @@ class AnalysisDescriptionPage extends StatelessWidget {
     );
   }
 
-  RichText _buildDescriptionRichText(String description) {
+  RichText _buildDescriptionRichText(BuildContext context, String description) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     const baseStyle = TextStyle(
       fontSize: 13.5,
       fontWeight: FontWeight.w600,
@@ -141,7 +148,7 @@ class AnalysisDescriptionPage extends StatelessWidget {
           TextSpan(
             text: 'Characteristics Symptoms:',
             style: baseStyle.copyWith(
-              color: Colors.black.withOpacity(0.75),
+              color: colorScheme.onSurface,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -151,7 +158,7 @@ class AnalysisDescriptionPage extends StatelessWidget {
           TextSpan(
             text: 'Conditions for Disease Development:',
             style: baseStyle.copyWith(
-              color: Colors.black.withOpacity(0.75),
+              color: colorScheme.onSurface,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -161,7 +168,7 @@ class AnalysisDescriptionPage extends StatelessWidget {
           TextSpan(
             text: 'Management and Control:',
             style: baseStyle.copyWith(
-              color: Colors.black.withOpacity(0.75),
+              color: colorScheme.onSurface,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -171,7 +178,7 @@ class AnalysisDescriptionPage extends StatelessWidget {
           TextSpan(
             text: 'References:',
             style: baseStyle.copyWith(
-              color: Colors.black.withOpacity(0.75),
+              color: colorScheme.onSurface,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -179,7 +186,7 @@ class AnalysisDescriptionPage extends StatelessWidget {
       } else {
         children.add(TextSpan(
           text: line,
-          style: baseStyle.copyWith(color: Colors.black.withOpacity(0.75)),
+          style: baseStyle.copyWith(color: colorScheme.onSurfaceVariant),
         ));
       }
 
@@ -190,7 +197,7 @@ class AnalysisDescriptionPage extends StatelessWidget {
 
     return RichText(
       text: TextSpan(
-        style: baseStyle.copyWith(color: Colors.black.withOpacity(0.75)),
+        style: baseStyle.copyWith(color: colorScheme.onSurfaceVariant),
         children: children,
       ),
     );

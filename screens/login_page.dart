@@ -4,6 +4,7 @@ import 'home_page.dart';
 import 'register_page.dart';
 import 'front-end/login_pageFE.dart';
 import 'forgot_password_page.dart';
+import '../theme/app_theme.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -45,19 +46,22 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return LoginPageFE(
-      emailController: emailController,
-      passwordController: passwordController,
-      onLoginPressed: login,
-      onSignUpPressed: navigateToSignUp,
-      onForgotPasswordPressed: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const ForgotPasswordPage(),
-          ),
-        );
-      },
+    return Theme(
+      data: AppTheme.lightTheme,
+      child: LoginPageFE(
+        emailController: emailController,
+        passwordController: passwordController,
+        onLoginPressed: login,
+        onSignUpPressed: navigateToSignUp,
+        onForgotPasswordPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const ForgotPasswordPage(),
+            ),
+          );
+        },
+      ),
     );
   }
 }

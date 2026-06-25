@@ -28,8 +28,10 @@ class AnalysisResultPageFE extends StatefulWidget {
 class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: const Color(0xFF3BA745),
         elevation: 0,
@@ -67,21 +69,21 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Disease detected:',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
-                  color: Colors.black87,
+                  color: colorScheme.onSurface,
                 ),
               ),
               Text(
                 widget.diseaseName,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w900,
-                  color: Color(0xFF1E9B31),
+                  color: colorScheme.primary,
                 ),
               ),
               const SizedBox(height: 24),
@@ -129,17 +131,17 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                           await widget.onSaveResult();
                         },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.grey.shade400,
+                          backgroundColor: colorScheme.primaryContainer,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Save Result',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white,
+                            color: colorScheme.onPrimaryContainer,
                           ),
                         ),
                       ),
@@ -157,17 +159,17 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                       child: ElevatedButton(
                         onPressed: () => _showPDFFormatDialog(context),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.grey.shade400,
+                          backgroundColor: colorScheme.primaryContainer,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Save as PDF',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white,
+                            color: colorScheme.onPrimaryContainer,
                           ),
                         ),
                       ),
@@ -179,14 +181,14 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
               const SizedBox(height: 12),
 
               // Disease description
-              const Divider(thickness: 1, color: Colors.black12),
+              Divider(thickness: 1, color: colorScheme.outlineVariant),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'Disease Description',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
-                  color: Colors.black87,
+                  color: colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 12),
@@ -201,17 +203,19 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
   }
 
   Widget _buildRichDiseaseText(String text) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     final bodyStyle = TextStyle(
       fontSize: 13.5,
       fontWeight: FontWeight.w600,
-      color: Colors.black.withOpacity(0.75),
+      color: colorScheme.onSurfaceVariant,
       height: 1.4,
     );
 
-    const headerStyle = TextStyle(
+    final headerStyle = TextStyle(
       fontSize: 13.5,
       fontWeight: FontWeight.w900,
-      color: Colors.black87,
+      color: colorScheme.onSurface,
       height: 1.4,
     );
 

@@ -15,6 +15,7 @@ import '../../widgets/results_section.dart';
 
 import 'analysis_result_pageFE.dart';
 import '../login_page.dart';
+import '../../main.dart';
 
 import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_image_store.dart';
@@ -249,13 +250,50 @@ class _HomePageFEState extends State<HomePageFE>
     }
   }
 
+  Future<void> _showThemeDialog() async {
+    final appState = App.of(context);
+    if (appState == null) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Choose Theme'),
+          content: const Text('Select Light or Dark mode.'),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await appState.setThemeMode(ThemeMode.light);
+                if (!dialogContext.mounted) return;
+                Navigator.of(dialogContext).pop();
+                _closeDrawer();
+              },
+              child: const Text('Light'),
+            ),
+            TextButton(
+              onPressed: () async {
+                await appState.setThemeMode(ThemeMode.dark);
+                if (!dialogContext.mounted) return;
+                Navigator.of(dialogContext).pop();
+                _closeDrawer();
+              },
+              child: const Text('Dark'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
     final status = inferenceResult?['status'] as String?;
+    final colorScheme = Theme.of(context).colorScheme;
+    final onSurface = colorScheme.onSurface;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: const Color(0xFF2F7F39),
         elevation: 0,
@@ -297,34 +335,34 @@ class _HomePageFEState extends State<HomePageFE>
                     ),
                   ),
                   const SizedBox(height: 40),
-                  const Text(
+                  Text(
                     "Upload or Capture\nCorn Leaf Image",
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
-                      color: Colors.black,
+                      color: colorScheme.onSurface,
                       letterSpacing: -0.5,
                       height: 1.2,
                     ),
                   ),
                   const SizedBox(height: 15),
-                  const Text(
+                  Text(
                     "Choose an option below",
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF828282),
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     "Upload the photo",
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF616161),
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 50),
@@ -410,7 +448,7 @@ class _HomePageFEState extends State<HomePageFE>
                       child: Container(
                         width: 260,
                         height: double.infinity,
-                        color: Colors.white,
+                        color: colorScheme.surface,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -454,10 +492,10 @@ class _HomePageFEState extends State<HomePageFE>
                             const Divider(height: 1),
                             ListTile(
                               leading: const Icon(Icons.person),
-                              title: const Text(
+                              title: Text(
                                 "Profile",
                                 style: TextStyle(
-                                  color: Colors.black87,
+                                  color: onSurface,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 15,
                                 ),
@@ -469,10 +507,10 @@ class _HomePageFEState extends State<HomePageFE>
                             ),
                             ListTile(
                               leading: const Icon(Icons.notifications),
-                              title: const Text(
+                              title: Text(
                                 "Notifications",
                                 style: TextStyle(
-                                  color: Colors.black87,
+                                  color: onSurface,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 15,
                                 ),
@@ -485,28 +523,15 @@ class _HomePageFEState extends State<HomePageFE>
                             ),
                             ListTile(
                               leading: const Icon(Icons.dark_mode),
-                              title: const Text(
+                              title: Text(
                                 "Theme",
                                 style: TextStyle(
-                                  color: Colors.black87,
+                                  color: onSurface,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 15,
                                 ),
                               ),
-                              onTap: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => const Scaffold(
-                                      backgroundColor: Colors.white,
-                                      body: Center(
-                                        child: Text(
-                                            'Use the theme toggle widget in Settings.'),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                                _closeDrawer();
-                              },
+                              onTap: _showThemeDialog,
                             ),
                             const SizedBox(height: 6),
                             ListTile(

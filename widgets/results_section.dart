@@ -62,6 +62,8 @@ class _ResultsSectionState extends State<ResultsSection> {
   }
 
   Widget _buildLocalFallbackResults(String uid) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return FutureBuilder<List<OfflineAnalysisRecord>>(
       future: _loadLocalResultsForUser(uid),
       builder: (context, localSnapshot) {
@@ -77,7 +79,7 @@ class _ResultsSectionState extends State<ResultsSection> {
               child: Text(
                 'No results yet',
                 style: TextStyle(
-                  color: Colors.grey[600],
+                  color: colorScheme.onSurfaceVariant,
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                 ),
@@ -95,7 +97,7 @@ class _ResultsSectionState extends State<ResultsSection> {
                 'Recent Results',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: Colors.black,
+                      color: colorScheme.onSurface,
                     ),
               ),
             ),
@@ -148,10 +150,10 @@ class _ResultsSectionState extends State<ResultsSection> {
                       ),
                       title: Text(
                         diseaseName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 15,
-                          color: Colors.black,
+                          color: colorScheme.onSurface,
                         ),
                       ),
                       subtitle: Padding(
@@ -160,7 +162,7 @@ class _ResultsSectionState extends State<ResultsSection> {
                           formattedDate,
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.grey[600],
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
