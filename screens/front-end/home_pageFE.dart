@@ -43,10 +43,13 @@ class _HomePageFEState extends State<HomePageFE>
   bool _isModelReady = false;
 
   static const double _cornLeafThreshold = 0.50;
-  static const double _datasetMatchThreshold = 0.38;
+  static const double _datasetMatchThreshold = 0.36;
   static const double _strongCornLeafConfidence = 0.80;
-  static const Duration _inferenceTimeout = Duration(seconds: 12);
-  static const Duration _datasetTimeout = Duration(seconds: 12);
+  static const double _colorPatternStrongThreshold = 0.58;
+  static const double _colorPatternModelMinConfidence = 0.70;
+  static const double _datasetRescueThreshold = 0.46;
+  static const double _datasetRescueColorThreshold = 0.52;
+  static const double _datasetRescueModelMinConfidence = 0.40;
 
   Future<void> _initModel() async {
     final loaded = await YoloDetector.instance.loadModel();
@@ -106,11 +109,10 @@ class _HomePageFEState extends State<HomePageFE>
           .classifyCornLeaf(
             selectedImageFile,
             threshold: _cornLeafThreshold,
-          )
-          .timeout(_inferenceTimeout, onTimeout: () => null);
-      stopwatch.stop();
+          );
 
       if (inference == null) {
+        stopwatch.stop();
         if (!mounted) return;
         setState(() {
           _isAnalyzing = false;
@@ -121,62 +123,40 @@ class _HomePageFEState extends State<HomePageFE>
         return;
       }
 
-      if (!inference.isCornLeaf) {
-        final analysisDuration = stopwatch.elapsedMilliseconds;
-        if (!mounted) return;
-        setState(() {
-          imageFile = selectedImageFile;
-          inferenceResult = {
-            'status': 'Denied: Not a Corn Leaf',
-            'confidence': inference.cornLeafConfidence,
-            'topLabel': inference.topLabel,
-            'topLabelConfidence': inference.topLabelConfidence,
-            'datasetSimilarity': 0.0,
-            'datasetThreshold': _datasetMatchThreshold,
-          };
-          _isAnalyzing = false;
-          _analysisDurationMs = analysisDuration;
-        });
-
-        if (mounted) {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => AnalysisResultPageFE(
-                imageFile: selectedImageFile,
-                diseaseName: 'Denied: Not a Corn Leaf',
-                onAnalyzedAnotherImage: _resetToHome,
-                onBackToHome: _resetToHome,
-                onSaveResult: () async {},
-              ),
-            ),
-          );
-        }
-        return;
-      }
-
       final datasetMatch = await CornLeafMatcher.instance
           .match(
             selectedImageFile,
             threshold: _datasetMatchThreshold,
-          )
-          .timeout(
-            _datasetTimeout,
-            onTimeout: () => const CornLeafMatchResult(
-              isMatch: false,
-              bestSimilarity: 0.0,
-              referenceCount: 0,
-            ),
           );
+      stopwatch.stop();
 
       final hasDatasetReferences = datasetMatch.referenceCount > 0;
-      final acceptedByDataset = hasDatasetReferences && datasetMatch.isMatch;
+      final acceptedByDatasetRescue = hasDatasetReferences &&
+          !inference.isCornLeaf &&
+          inference.cornLeafConfidence >= _datasetRescueModelMinConfidence &&
+          datasetMatch.bestSimilarity >= _datasetRescueThreshold &&
+          datasetMatch.bestColorSimilarity >= _datasetRescueColorThreshold;
+      final acceptedByDataset =
+          hasDatasetReferences && (datasetMatch.isMatch || acceptedByDatasetRescue);
+      final acceptedByColorPattern = !acceptedByDataset &&
+          hasDatasetReferences &&
+          datasetMatch.bestColorSimilarity >= _colorPatternStrongThreshold &&
+          (inference.isCornLeaf ||
+              inference.cornLeafConfidence >= _colorPatternModelMinConfidence);
       // Allow clear corn-leaf predictions even when reference matching is imperfect.
       final acceptedByModelOnly = !acceptedByDataset &&
+          !acceptedByColorPattern &&
+          inference.isCornLeaf &&
           inference.cornLeafConfidence >= _strongCornLeafConfidence;
-      final isAccepted = acceptedByDataset || acceptedByModelOnly;
+      final isAccepted =
+          acceptedByDataset || acceptedByColorPattern || acceptedByModelOnly;
       final predicted = isAccepted
           ? 'Health Corn Leaf'
-          : 'Denied: Not in Healthy Corn Dataset';
+          : _buildDeniedStatus(
+              inference: inference,
+              datasetMatch: datasetMatch,
+              hasDatasetReferences: hasDatasetReferences,
+            );
       final confidence = inference.cornLeafConfidence;
       final analysisDuration = stopwatch.elapsedMilliseconds;
 
@@ -190,18 +170,33 @@ class _HomePageFEState extends State<HomePageFE>
           'topLabel': inference.topLabel,
           'topLabelConfidence': inference.topLabelConfidence,
           'datasetSimilarity': datasetMatch.bestSimilarity,
+          'datasetShapeSimilarity': datasetMatch.bestShapeSimilarity,
+          'datasetColorSimilarity': datasetMatch.bestColorSimilarity,
+          'datasetGreenSimilarity': datasetMatch.bestGreenSimilarity,
           'datasetThreshold': _datasetMatchThreshold,
+          'acceptedByDatasetRescue': acceptedByDatasetRescue,
+          'acceptedByColorPattern': acceptedByColorPattern,
           'acceptedByModelOnly': acceptedByModelOnly,
         };
         _isAnalyzing = false;
         _analysisDurationMs = analysisDuration;
       });
 
-      if (!hasDatasetReferences && !acceptedByModelOnly && mounted) {
+      if (!hasDatasetReferences && !isAccepted && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Reference dataset unavailable or timed out. Result denied by safety rule.',
+              'Reference dataset is unavailable, so only the model score could be used.',
+            ),
+          ),
+        );
+      }
+
+      if (acceptedByDatasetRescue && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Accepted by strong dataset similarity even though model confidence was borderline.',
             ),
           ),
         );
@@ -212,6 +207,16 @@ class _HomePageFEState extends State<HomePageFE>
           const SnackBar(
             content: Text(
               'Accepted by model confidence even though dataset similarity is low.',
+            ),
+          ),
+        );
+      }
+
+      if (acceptedByColorPattern && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Accepted by strong corn-leaf color pattern match from dataset.',
             ),
           ),
         );
@@ -301,6 +306,62 @@ class _HomePageFEState extends State<HomePageFE>
       _isAnalyzing = false;
       _analysisDurationMs = null;
     });
+  }
+
+  String _buildDeniedStatus({
+    required CornLeafInference inference,
+    required CornLeafMatchResult datasetMatch,
+    required bool hasDatasetReferences,
+  }) {
+    if (!hasDatasetReferences) {
+      return inference.isCornLeaf
+          ? 'Denied: Dataset Unavailable'
+          : 'Denied: Not a Corn Leaf';
+    }
+
+    final looksLikeCornLeaf = inference.cornLeafConfidence >= 0.35 ||
+        datasetMatch.bestColorSimilarity >= 0.45 ||
+        datasetMatch.bestSimilarity >= 0.32;
+
+    return looksLikeCornLeaf
+        ? 'Denied: Not Close Enough to Healthy Corn Dataset'
+        : 'Denied: Not a Corn Leaf';
+  }
+
+  String? _buildAnalysisExtraInfo() {
+    if (inferenceResult == null && _analysisDurationMs == null) {
+      return null;
+    }
+
+    final lines = <String>[];
+    if (_analysisDurationMs != null) {
+      lines.add('Processed in ${_analysisDurationMs!} ms');
+    }
+
+    final result = inferenceResult;
+    if (result != null) {
+      final datasetSimilarity = (result['datasetSimilarity'] as double?) ?? 0.0;
+      final shapeSimilarity =
+          (result['datasetShapeSimilarity'] as double?) ?? 0.0;
+      final colorSimilarity =
+          (result['datasetColorSimilarity'] as double?) ?? 0.0;
+      final greenSimilarity =
+          (result['datasetGreenSimilarity'] as double?) ?? 0.0;
+
+      lines.add(
+        'Dataset ${(datasetSimilarity * 100).toStringAsFixed(0)}% | Shape ${(shapeSimilarity * 100).toStringAsFixed(0)}% | Color ${(colorSimilarity * 100).toStringAsFixed(0)}% | Green ${(greenSimilarity * 100).toStringAsFixed(0)}%',
+      );
+
+      if ((result['acceptedByDatasetRescue'] as bool?) ?? false) {
+        lines.add('Decision: accepted by dataset rescue');
+      } else if ((result['acceptedByColorPattern'] as bool?) ?? false) {
+        lines.add('Decision: accepted by color pattern');
+      } else if ((result['acceptedByModelOnly'] as bool?) ?? false) {
+        lines.add('Decision: accepted by model confidence');
+      }
+    }
+
+    return lines.isEmpty ? null : lines.join('\n');
   }
 
   @override
@@ -492,7 +553,8 @@ class _HomePageFEState extends State<HomePageFE>
                           width: 130 * uiScale,
                           height: 130 * uiScale,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1E9B31).withOpacity(0.15),
+                            color:
+                                const Color(0xFF1E9B31).withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(24),
                           ),
                           child: Icon(
@@ -555,9 +617,7 @@ class _HomePageFEState extends State<HomePageFE>
                               ? (inferenceResult!['confidence'] as double?) ??
                                   0.0
                               : 0.0,
-                          extraInfo: _analysisDurationMs != null
-                              ? 'Analyzed in $_analysisDurationMs ms'
-                              : null,
+                          extraInfo: _buildAnalysisExtraInfo(),
                           isLoading: _isAnalyzing,
                         ),
                         if (!_isAnalyzing && status != null)
@@ -603,7 +663,9 @@ class _HomePageFEState extends State<HomePageFE>
                 child: AnimatedOpacity(
                   opacity: _isDrawerOpen ? 1.0 : 0.0,
                   duration: const Duration(milliseconds: 300),
-                  child: Container(color: Colors.black.withOpacity(0.4)),
+                  child: Container(
+                    color: Colors.black.withValues(alpha: 0.4),
+                  ),
                 ),
               ),
             SlideTransition(
@@ -753,7 +815,7 @@ class _HomePageFEState extends State<HomePageFE>
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withOpacity(0.2),
+                                  color: Colors.black.withValues(alpha: 0.2),
                                   blurRadius: 4,
                                   offset: const Offset(2, 0),
                                 ),

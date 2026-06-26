@@ -12,11 +12,29 @@ class CornLeafMatchResult {
     required this.isMatch,
     required this.bestSimilarity,
     required this.referenceCount,
+    this.bestShapeSimilarity = 0.0,
+    this.bestColorSimilarity = 0.0,
+    this.bestGreenSimilarity = 0.0,
   });
 
   final bool isMatch;
   final double bestSimilarity;
   final int referenceCount;
+  final double bestShapeSimilarity;
+  final double bestColorSimilarity;
+  final double bestGreenSimilarity;
+}
+
+class _LeafSignature {
+  const _LeafSignature({
+    required this.dHash,
+    required this.greenRatio,
+    required this.hueHistogram,
+  });
+
+  final int dHash;
+  final double greenRatio;
+  final List<double> hueHistogram;
 }
 
 class CornLeafMatcher {
@@ -27,13 +45,13 @@ class CornLeafMatcher {
   static const String _referencePrefix = 'assets/reference/healthy/';
   static const int _maxReferenceImages = 300;
 
-  final List<int> _referenceHashes = <int>[];
+  final List<_LeafSignature> _referenceSignatures = <_LeafSignature>[];
   bool _loaded = false;
 
   Future<void> loadReferences() async {
     if (_loaded) return;
 
-    _referenceHashes.clear();
+    _referenceSignatures.clear();
 
     List<String> referencePaths = <String>[];
     try {
@@ -60,11 +78,12 @@ class CornLeafMatcher {
 
     for (final path in referencePaths) {
       try {
-        if (_referenceHashes.length >= _maxReferenceImages) break;
+        if (_referenceSignatures.length >= _maxReferenceImages) break;
         final bytes = (await rootBundle.load(path)).buffer.asUint8List();
-        final hash = await Isolate.run<int?>(() => _computeDHash(bytes));
-        if (hash == null) continue;
-        _referenceHashes.add(hash);
+        final signature =
+            await Isolate.run<_LeafSignature?>(() => _computeSignature(bytes));
+        if (signature == null) continue;
+        _referenceSignatures.add(signature);
       } catch (_) {
         // Skip invalid reference files.
       }
@@ -87,7 +106,7 @@ class CornLeafMatcher {
   }) async {
     await loadReferences();
 
-    if (_referenceHashes.isEmpty) {
+    if (_referenceSignatures.isEmpty) {
       return const CornLeafMatchResult(
         isMatch: false,
         bestSimilarity: 0.0,
@@ -96,28 +115,50 @@ class CornLeafMatcher {
     }
 
     final bytes = await imageFile.readAsBytes();
-    final queryHash = await Isolate.run<int?>(() => _computeDHash(bytes));
-    if (queryHash == null) {
+    final query =
+        await Isolate.run<_LeafSignature?>(() => _computeSignature(bytes));
+    if (query == null) {
       return CornLeafMatchResult(
         isMatch: false,
         bestSimilarity: 0.0,
-        referenceCount: _referenceHashes.length,
+        referenceCount: _referenceSignatures.length,
       );
     }
 
-    var best = 0.0;
+    var bestCombined = 0.0;
+    var bestShape = 0.0;
+    var bestColor = 0.0;
+    var bestGreen = 0.0;
 
-    for (final refHash in _referenceHashes) {
-      final similarity = _hashSimilarity(queryHash, refHash);
-      if (similarity > best) {
-        best = similarity;
+    for (final ref in _referenceSignatures) {
+      final shapeSimilarity = _hashSimilarity(query.dHash, ref.dHash);
+      final colorSimilarity = _histogramIntersection(
+        query.hueHistogram,
+        ref.hueHistogram,
+      );
+      final greenSimilarity =
+          (1.0 - (query.greenRatio - ref.greenRatio).abs()).clamp(0.0, 1.0);
+
+      // Blend structure + color so near matches with realistic corn-leaf tones pass.
+      final combinedSimilarity = (0.55 * shapeSimilarity) +
+          (0.35 * colorSimilarity) +
+          (0.10 * greenSimilarity);
+
+      if (combinedSimilarity > bestCombined) {
+        bestCombined = combinedSimilarity;
+        bestShape = shapeSimilarity;
+        bestColor = colorSimilarity;
+        bestGreen = greenSimilarity;
       }
     }
 
     return CornLeafMatchResult(
-      isMatch: best >= threshold,
-      bestSimilarity: best,
-      referenceCount: _referenceHashes.length,
+      isMatch: bestCombined >= threshold,
+      bestSimilarity: bestCombined,
+      referenceCount: _referenceSignatures.length,
+      bestShapeSimilarity: bestShape,
+      bestColorSimilarity: bestColor,
+      bestGreenSimilarity: bestGreen,
     );
   }
 
@@ -145,6 +186,15 @@ class CornLeafMatcher {
     return (64 - distance) / 64.0;
   }
 
+  double _histogramIntersection(List<double> a, List<double> b) {
+    if (a.isEmpty || b.isEmpty || a.length != b.length) return 0.0;
+    var score = 0.0;
+    for (var i = 0; i < a.length; i++) {
+      score += a[i] < b[i] ? a[i] : b[i];
+    }
+    return score.clamp(0.0, 1.0);
+  }
+
   int _hammingDistance(int a, int b) {
     var x = a ^ b;
     var count = 0;
@@ -156,8 +206,69 @@ class CornLeafMatcher {
   }
 }
 
-int? _computeDHash(Uint8List bytes) {
+_LeafSignature? _computeSignature(Uint8List bytes) {
   final decoded = img.decodeImage(bytes);
-  if (decoded == null) return null;
-  return CornLeafMatcher._dHash(decoded);
+  if (decoded == null || decoded.width == 0 || decoded.height == 0) return null;
+
+  final hash = CornLeafMatcher._dHash(decoded);
+  final resized = img.copyResize(decoded, width: 96, height: 96);
+  const bins = 12;
+  final hueHistogram = List<double>.filled(bins, 0.0);
+
+  var greenPixels = 0;
+  var consideredPixels = 0;
+
+  for (var y = 0; y < resized.height; y++) {
+    for (var x = 0; x < resized.width; x++) {
+      final p = resized.getPixel(x, y);
+      final r = p.r.toDouble();
+      final g = p.g.toDouble();
+      final b = p.b.toDouble();
+
+      final maxRgb = [r, g, b].reduce((a, c) => a > c ? a : c);
+      final minRgb = [r, g, b].reduce((a, c) => a < c ? a : c);
+      final delta = maxRgb - minRgb;
+
+      final isGreenDominant = g > 35.0 && g >= r * 1.03 && g >= b * 1.03;
+      if (isGreenDominant) {
+        greenPixels++;
+      }
+
+      // Skip very low-saturation pixels for hue statistics.
+      if (delta < 10.0) {
+        continue;
+      }
+
+      double hue;
+      if (maxRgb == r) {
+        hue = 60.0 * (((g - b) / delta) % 6.0);
+      } else if (maxRgb == g) {
+        hue = 60.0 * (((b - r) / delta) + 2.0);
+      } else {
+        hue = 60.0 * (((r - g) / delta) + 4.0);
+      }
+      if (hue < 0) {
+        hue += 360.0;
+      }
+
+      final bin = ((hue / 360.0) * bins).floor().clamp(0, bins - 1);
+      hueHistogram[bin] += 1.0;
+      consideredPixels++;
+    }
+  }
+
+  if (consideredPixels > 0) {
+    for (var i = 0; i < hueHistogram.length; i++) {
+      hueHistogram[i] = hueHistogram[i] / consideredPixels;
+    }
+  }
+
+  final totalPixels = resized.width * resized.height;
+  final greenRatio = totalPixels == 0 ? 0.0 : greenPixels / totalPixels;
+
+  return _LeafSignature(
+    dHash: hash,
+    greenRatio: greenRatio,
+    hueHistogram: hueHistogram,
+  );
 }
