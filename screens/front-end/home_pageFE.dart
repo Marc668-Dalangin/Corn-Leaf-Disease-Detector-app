@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -40,7 +41,7 @@ class _HomePageFEState extends State<HomePageFE>
   bool _isAnalyzing = false;
   bool _isPickingImage = false;
   int? _analysisDurationMs;
-  static const double _referenceMatchThreshold = 0.30;
+  static const double _referenceMatchThreshold = 0.60;
   static const Duration _modelInferenceTimeout = Duration(seconds: 12);
   static const Duration _referenceMatchTimeout = Duration(seconds: 8);
 
@@ -90,7 +91,6 @@ class _HomePageFEState extends State<HomePageFE>
       final modelResult = await YoloDetector.instance
           .classifyCornLeaf(selectedImageFile)
           .timeout(_modelInferenceTimeout, onTimeout: () => null);
-
       var isAccepted = modelResult?.isCornLeaf ?? false;
       var confidence = modelResult?.cornLeafConfidence ?? 0.0;
       var topLabel = modelResult?.topLabel ?? 'model_unavailable';
@@ -99,42 +99,78 @@ class _HomePageFEState extends State<HomePageFE>
       var usedReferenceMatch = false;
       var referenceCount = 0;
 
-      if (!isAccepted) {
-        final matchResult = await CornLeafMatcher.instance
-            .match(
-              selectedImageFile,
-              threshold: _referenceMatchThreshold,
-            )
-            .timeout(
-              _referenceMatchTimeout,
-              onTimeout: () => const CornLeafMatchResult(
-                isMatch: false,
-                bestSimilarity: 0.0,
-                referenceCount: 0,
-              ),
-            );
-
-        final strongColorPattern = matchResult.bestColorSimilarity >= 0.72 &&
-            matchResult.bestGreenSimilarity >= 0.70;
-        final nearMatch = matchResult.bestSimilarity >= 0.28 &&
-            matchResult.bestShapeSimilarity >= 0.42;
-        final relaxedReferenceAccept =
-            matchResult.isMatch || strongColorPattern || nearMatch;
-
-        if (relaxedReferenceAccept) {
-          isAccepted = true;
-          usedReferenceMatch = true;
-          confidence = confidence > matchResult.bestSimilarity
-              ? confidence
-              : matchResult.bestSimilarity;
-          topLabel = 'healthy_reference_match';
-          topLabelConfidence = matchResult.bestSimilarity;
+      double debugRefSim = 0.0;
+      double debugCombinedScore = 0.0;
+      // Immediate accept when model reports a very high confidence.
+      try {
+        if (modelResult != null) {
+          debugPrint(
+              'ModelResult: isCornLeaf=${modelResult.isCornLeaf} score=${modelResult.cornLeafConfidence.toStringAsFixed(4)} top=${modelResult.topLabel} green=${modelResult.greenRatio.toStringAsFixed(4)} usedGreenFallback=${modelResult.usedGreenFallback}');
         }
-        referenceCount = matchResult.referenceCount;
+      } catch (e) {
+        debugPrint('Model debug logging failed: $e');
+      }
 
-        debugPrint(
-          'Reference fallback details: accepted=$relaxedReferenceAccept match=${matchResult.isMatch} similarity=${matchResult.bestSimilarity.toStringAsFixed(3)} shape=${matchResult.bestShapeSimilarity.toStringAsFixed(3)} color=${matchResult.bestColorSimilarity.toStringAsFixed(3)} green=${matchResult.bestGreenSimilarity.toStringAsFixed(3)} refs=${matchResult.referenceCount}',
-        );
+      if (!isAccepted) {
+        final modelScore = modelResult?.cornLeafConfidence ?? 0.0;
+        final modelGreenRatio = modelResult?.greenRatio ?? 0.0;
+        const weakModelThreshold = 0.20;
+        const strongReferenceThreshold = 0.70;
+        const combinedThreshold = 0.70;
+        const minimumGreenRatioForReference = 0.10;
+
+        if (modelScore >= weakModelThreshold ||
+            modelGreenRatio >= minimumGreenRatioForReference) {
+          final matchResult = await CornLeafMatcher.instance
+              .match(
+                selectedImageFile,
+                threshold: _referenceMatchThreshold,
+              )
+              .timeout(
+                _referenceMatchTimeout,
+                onTimeout: () => const CornLeafMatchResult(
+                  isMatch: false,
+                  bestSimilarity: 0.0,
+                  referenceCount: 0,
+                ),
+              );
+
+          final refSim = matchResult.bestSimilarity;
+          final strongRef = refSim >= strongReferenceThreshold ||
+              (matchResult.bestColorSimilarity >= 0.80 &&
+                  matchResult.bestGreenSimilarity >= 0.75);
+
+          final modelWeight = 0.7;
+          final refWeight = 0.3;
+          final combinedScore =
+              (modelWeight * modelScore) + (refWeight * refSim);
+          debugRefSim = refSim;
+          debugCombinedScore = combinedScore;
+
+          if (matchResult.isMatch ||
+              strongRef ||
+              (modelScore >= 0.35 &&
+                  modelGreenRatio >= minimumGreenRatioForReference &&
+                  combinedScore >= combinedThreshold)) {
+            isAccepted = true;
+            usedReferenceMatch = true;
+            confidence = math.max(confidence, refSim);
+            topLabel = 'healthy_reference_match';
+            topLabelConfidence = math.max(topLabelConfidence, refSim);
+          }
+          referenceCount = matchResult.referenceCount;
+
+          debugPrint(
+            'Reference fallback details: match=${matchResult.isMatch} refSim=${refSim.toStringAsFixed(3)} modelScore=${modelScore.toStringAsFixed(3)} combined=${combinedScore.toStringAsFixed(3)} shape=${matchResult.bestShapeSimilarity.toStringAsFixed(3)} color=${matchResult.bestColorSimilarity.toStringAsFixed(3)} green=${matchResult.bestGreenSimilarity.toStringAsFixed(3)} refs=${matchResult.referenceCount}',
+          );
+        } else {
+          debugRefSim = 0.0;
+          debugCombinedScore = 0.0;
+          referenceCount = 0;
+          debugPrint(
+            'Reference fallback skipped: modelScore=${modelScore.toStringAsFixed(3)} greenRatio=${modelGreenRatio.toStringAsFixed(3)} below thresholds',
+          );
+        }
       }
 
       stopwatch.stop();
@@ -157,10 +193,24 @@ class _HomePageFEState extends State<HomePageFE>
           'referenceCount': referenceCount,
           'referenceSimilarity':
               topLabel == 'healthy_reference_match' ? topLabelConfidence : 0.0,
+          'debugModelScore': modelResult?.cornLeafConfidence ?? 0.0,
+          'debugTopLabel': modelResult?.topLabel ?? 'none',
+          'debugGreenRatio': modelResult?.greenRatio ?? 0.0,
+          'debugRefSim': debugRefSim,
+          'debugCombinedScore': debugCombinedScore,
+          'autoSaved': isAccepted,
         };
         _isAnalyzing = false;
         _analysisDurationMs = analysisDuration;
       });
+
+      if (isAccepted) {
+        unawaited(_saveAnalysisResultToJson(
+          selectedImageFile,
+          predicted,
+          confidence,
+        ));
+      }
 
       if (mounted) {
         Navigator.of(context).push(
@@ -264,10 +314,23 @@ class _HomePageFEState extends State<HomePageFE>
       final referenceCount = (result['referenceCount'] as int?) ?? 0;
       final referenceSimilarity =
           (result['referenceSimilarity'] as double?) ?? 0.0;
+      final debugModelScore = (result['debugModelScore'] as double?) ?? 0.0;
+      final debugTopLabel = result['debugTopLabel'] as String?;
+      final debugGreenRatio = (result['debugGreenRatio'] as double?) ?? 0.0;
 
       if (topLabel != null && topLabel.isNotEmpty) {
         lines.add(
           'Model label: $topLabel (${(topLabelConfidence * 100).toStringAsFixed(0)}%)',
+        );
+      }
+      if (debugTopLabel != null && debugTopLabel.isNotEmpty) {
+        lines.add(
+          'Raw label: $debugTopLabel, score: ${(debugModelScore * 100).toStringAsFixed(0)}%',
+        );
+      }
+      if (debugGreenRatio > 0) {
+        lines.add(
+          'Green ratio: ${(debugGreenRatio * 100).toStringAsFixed(0)}%',
         );
       }
 

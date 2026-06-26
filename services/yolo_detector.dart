@@ -17,6 +17,7 @@ class CornLeafInference {
     required this.topLabel,
     required this.topLabelConfidence,
     required this.usedGreenFallback,
+    required this.greenRatio,
   });
 
   final bool isCornLeaf;
@@ -24,6 +25,7 @@ class CornLeafInference {
   final String topLabel;
   final double topLabelConfidence;
   final bool usedGreenFallback;
+  final double greenRatio;
 }
 
 class YoloDetector {
@@ -103,39 +105,73 @@ class YoloDetector {
     final prepared = await Isolate.run<Map<String, Object?>?>(
       () => _prepareInputForModel(bytes, inputH, inputW),
     );
-    if (prepared == null) return null;
+    if (prepared == null) {
+      debugPrint('Detector failed to prepare input for model.');
+      return null;
+    }
     preprocessSw.stop();
     debugPrint('Detector preprocess in ${preprocessSw.elapsedMilliseconds} ms');
 
     final input = prepared['input'] as List<List<List<List<double>>>>;
     final greenRatio = (prepared['greenRatio'] as num).toDouble();
 
+    final inputTensor = interpreter.getInputTensor(0);
     final outputShape = interpreter.getOutputTensor(0).shape;
-    final classCount =
-        outputShape.isNotEmpty ? outputShape.last : _labels.length;
-    final rawOutput = List<double>.filled(classCount, 0.0);
+    final outputSize = outputShape.isNotEmpty
+        ? outputShape.reduce((value, dim) => value * dim)
+        : _labels.length;
+    final rawBuffer = List<List<double>>.generate(
+      outputShape[0],
+      (_) => List<double>.filled(outputShape[1], 0.0),
+      growable: false,
+    );
     try {
       final runSw = Stopwatch()..start();
-      interpreter.run(input, [rawOutput]);
+      final batch = input.length;
+      final height = input[0].length;
+      final width = input[0][0].length;
+      final channels = input[0][0][0].length;
+      debugPrint(
+          'Detector inputTensor shape=${inputTensor.shape} type=${inputTensor.type}');
+      debugPrint('Detector outputTensor shape=$outputShape');
+      debugPrint(
+          'Detector input shape=$batch x $height x $width x $channels outputSize=$outputSize');
+      interpreter.run(input, rawBuffer);
       runSw.stop();
       debugPrint('Detector interpreter.run in ${runSw.elapsedMilliseconds} ms');
-    } catch (_) {
+      debugPrint('Detector rawOutput buffer: $rawBuffer');
+    } catch (e, st) {
+      debugPrint('Detector interpreter.run failed: $e');
+      debugPrint(st.toString());
       return null;
     }
+
+    final rawOutput = <double>[
+      for (var i = 0; i < outputShape[0]; i++) rawBuffer[i][0],
+    ];
 
     // One-class classifiers can output a single logit/probability.
     // Applying softmax to one value always returns 1.0 and causes false accepts.
     if (rawOutput.length == 1) {
       final score = _binaryScore(rawOutput.first);
-      final isPlantLike = greenRatio >= 0.05;
       final strongPlantLike = greenRatio >= 0.12;
       final effectiveThreshold = _effectiveThreshold(threshold, greenRatio);
       final relaxedThreshold =
           (effectiveThreshold - 0.14).clamp(0.18, 0.95).toDouble();
-      final isCornLeaf = isPlantLike &&
-          (score >= effectiveThreshold ||
-              (strongPlantLike && score >= relaxedThreshold));
+      const minimumGreenRatioForAcceptance = 0.10;
+      final acceptsByThreshold = score >= effectiveThreshold &&
+          greenRatio >= minimumGreenRatioForAcceptance;
+      final acceptsByGreenRelax = strongPlantLike && score >= relaxedThreshold;
+      final isCornLeaf = acceptsByThreshold || acceptsByGreenRelax;
+      final usedGreenFallback = !acceptsByThreshold && acceptsByGreenRelax;
 
+      debugPrint(
+        'Detector one-class raw=${rawOutput.first} score=${score.toStringAsFixed(4)} '
+        'threshold=${effectiveThreshold.toStringAsFixed(4)} '
+        'relaxed=${relaxedThreshold.toStringAsFixed(4)} '
+        'greenRatio=${greenRatio.toStringAsFixed(4)} '
+        'accepted=$isCornLeaf',
+      );
       totalSw.stop();
       debugPrint(
           'Detector total classify in ${totalSw.elapsedMilliseconds} ms');
@@ -143,8 +179,9 @@ class YoloDetector {
         isCornLeaf: isCornLeaf,
         cornLeafConfidence: score,
         topLabel: isCornLeaf ? 'corn_leaf' : 'not_corn_leaf',
-        topLabelConfidence: isCornLeaf ? score : (1.0 - score),
-        usedGreenFallback: isCornLeaf && score < effectiveThreshold,
+        topLabelConfidence: score,
+        usedGreenFallback: usedGreenFallback,
+        greenRatio: greenRatio,
       );
     }
 
@@ -183,6 +220,7 @@ class YoloDetector {
       topLabel: topLabel,
       topLabelConfidence: topLabelConfidence,
       usedGreenFallback: fallbackAccept,
+      greenRatio: greenRatio,
     );
   }
 
