@@ -47,8 +47,15 @@ class CornLeafMatcher {
 
   final List<_LeafSignature> _referenceSignatures = <_LeafSignature>[];
   bool _loaded = false;
+  Future<void>? _loadFuture;
 
   Future<void> loadReferences() async {
+    if (_loaded) return;
+    _loadFuture ??= _loadReferencesImpl();
+    await _loadFuture;
+  }
+
+  Future<void> _loadReferencesImpl() async {
     if (_loaded) return;
 
     _referenceSignatures.clear();
@@ -76,14 +83,20 @@ class CornLeafMatcher {
       }
     }
 
-    for (final path in referencePaths) {
+    for (var i = 0; i < referencePaths.length; i++) {
+      final path = referencePaths[i];
       try {
         if (_referenceSignatures.length >= _maxReferenceImages) break;
         final bytes = (await rootBundle.load(path)).buffer.asUint8List();
-        final signature =
-            await Isolate.run<_LeafSignature?>(() => _computeSignature(bytes));
+        final signatureMap =
+            await Isolate.run<Map<String, Object?>?>(() => _computeSignatureMap(bytes));
+        final signature = _leafSignatureFromMap(signatureMap);
         if (signature == null) continue;
         _referenceSignatures.add(signature);
+        // Yield periodically so long preprocessing cannot starve UI frames.
+        if (i % 4 == 3) {
+          await Future<void>.delayed(Duration.zero);
+        }
       } catch (_) {
         // Skip invalid reference files.
       }
@@ -115,8 +128,9 @@ class CornLeafMatcher {
     }
 
     final bytes = await imageFile.readAsBytes();
-    final query =
-        await Isolate.run<_LeafSignature?>(() => _computeSignature(bytes));
+    final queryMap =
+        await Isolate.run<Map<String, Object?>?>(() => _computeSignatureMap(bytes));
+    final query = _leafSignatureFromMap(queryMap);
     if (query == null) {
       return CornLeafMatchResult(
         isMatch: false,
@@ -159,6 +173,27 @@ class CornLeafMatcher {
       bestShapeSimilarity: bestShape,
       bestColorSimilarity: bestColor,
       bestGreenSimilarity: bestGreen,
+    );
+  }
+
+  _LeafSignature? _leafSignatureFromMap(Map<String, Object?>? data) {
+    if (data == null) return null;
+    final dHash = data['dHash'];
+    final greenRatio = data['greenRatio'];
+    final hueHistogram = data['hueHistogram'];
+    if (dHash is! int || greenRatio is! num || hueHistogram is! List) {
+      return null;
+    }
+
+    final histogram = hueHistogram
+        .whereType<num>()
+        .map((value) => value.toDouble())
+        .toList(growable: false);
+
+    return _LeafSignature(
+      dHash: dHash,
+      greenRatio: greenRatio.toDouble(),
+      hueHistogram: histogram,
     );
   }
 
@@ -206,7 +241,7 @@ class CornLeafMatcher {
   }
 }
 
-_LeafSignature? _computeSignature(Uint8List bytes) {
+Map<String, Object?>? _computeSignatureMap(Uint8List bytes) {
   final decoded = img.decodeImage(bytes);
   if (decoded == null || decoded.width == 0 || decoded.height == 0) return null;
 
@@ -266,9 +301,9 @@ _LeafSignature? _computeSignature(Uint8List bytes) {
   final totalPixels = resized.width * resized.height;
   final greenRatio = totalPixels == 0 ? 0.0 : greenPixels / totalPixels;
 
-  return _LeafSignature(
-    dHash: hash,
-    greenRatio: greenRatio,
-    hueHistogram: hueHistogram,
-  );
+  return <String, Object?>{
+    'dHash': hash,
+    'greenRatio': greenRatio,
+    'hueHistogram': hueHistogram,
+  };
 }

@@ -1,10 +1,11 @@
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:tflite_flutter/tflite_flutter.dart';
@@ -15,12 +16,14 @@ class CornLeafInference {
     required this.cornLeafConfidence,
     required this.topLabel,
     required this.topLabelConfidence,
+    required this.usedGreenFallback,
   });
 
   final bool isCornLeaf;
   final double cornLeafConfidence;
   final String topLabel;
   final double topLabelConfidence;
+  final bool usedGreenFallback;
 }
 
 class YoloDetector {
@@ -31,11 +34,12 @@ class YoloDetector {
   static const String _modelAssetPath =
       'assets/models/corn_leaf_classifier.tflite';
   static const String _labelsAssetPath = 'assets/models/labels.txt';
-  static const double _defaultThreshold = 0.50;
+  static const double _defaultThreshold = 0.38;
 
   Interpreter? _interpreter;
   List<String> _labels = <String>[];
   int _cornLeafClassIndex = 0;
+  int _notCornLeafClassIndex = -1;
 
   bool get isReady => _interpreter != null && _labels.isNotEmpty;
 
@@ -43,7 +47,11 @@ class YoloDetector {
     if (isReady) return true;
 
     try {
-      _interpreter = await Interpreter.fromAsset(_modelAssetPath);
+      final options = InterpreterOptions()..threads = 2;
+      _interpreter = await Interpreter.fromAsset(
+        _modelAssetPath,
+        options: options,
+      );
       final labelsRaw = await rootBundle.loadString(_labelsAssetPath);
       _labels = labelsRaw
           .split('\n')
@@ -62,6 +70,13 @@ class YoloDetector {
         _cornLeafClassIndex = 0;
       }
 
+      _notCornLeafClassIndex = _labels.indexWhere((label) {
+        final normalized = label.toLowerCase().replaceAll('-', '_');
+        return normalized == 'not_corn_leaf' ||
+            normalized == 'not corn leaf' ||
+            normalized == 'notcornleaf';
+      });
+
       return isReady;
     } catch (_) {
       await dispose();
@@ -73,10 +88,12 @@ class YoloDetector {
     File imageFile, {
     double threshold = _defaultThreshold,
   }) async {
+    final totalSw = Stopwatch()..start();
     if (!await loadModel()) return null;
     final interpreter = _interpreter;
     if (interpreter == null) return null;
 
+    final preprocessSw = Stopwatch()..start();
     final bytes = await imageFile.readAsBytes();
     final inputShape = interpreter.getInputTensor(0).shape;
     if (inputShape.length != 4) return null;
@@ -87,6 +104,8 @@ class YoloDetector {
       () => _prepareInputForModel(bytes, inputH, inputW),
     );
     if (prepared == null) return null;
+    preprocessSw.stop();
+    debugPrint('Detector preprocess in ${preprocessSw.elapsedMilliseconds} ms');
 
     final input = prepared['input'] as List<List<List<List<double>>>>;
     final greenRatio = (prepared['greenRatio'] as num).toDouble();
@@ -95,21 +114,37 @@ class YoloDetector {
     final classCount =
         outputShape.isNotEmpty ? outputShape.last : _labels.length;
     final rawOutput = List<double>.filled(classCount, 0.0);
-    interpreter.run(input, [rawOutput]);
+    try {
+      final runSw = Stopwatch()..start();
+      interpreter.run(input, [rawOutput]);
+      runSw.stop();
+      debugPrint('Detector interpreter.run in ${runSw.elapsedMilliseconds} ms');
+    } catch (_) {
+      return null;
+    }
 
     // One-class classifiers can output a single logit/probability.
     // Applying softmax to one value always returns 1.0 and causes false accepts.
     if (rawOutput.length == 1) {
       final score = _binaryScore(rawOutput.first);
-      final isPlantLike = greenRatio >= 0.12;
-      final effectiveThreshold = math.max(threshold, 0.80);
-      final isCornLeaf = score >= effectiveThreshold && isPlantLike;
+      final isPlantLike = greenRatio >= 0.05;
+      final strongPlantLike = greenRatio >= 0.12;
+      final effectiveThreshold = _effectiveThreshold(threshold, greenRatio);
+      final relaxedThreshold =
+          (effectiveThreshold - 0.14).clamp(0.18, 0.95).toDouble();
+      final isCornLeaf = isPlantLike &&
+          (score >= effectiveThreshold ||
+              (strongPlantLike && score >= relaxedThreshold));
 
+      totalSw.stop();
+      debugPrint(
+          'Detector total classify in ${totalSw.elapsedMilliseconds} ms');
       return CornLeafInference(
         isCornLeaf: isCornLeaf,
         cornLeafConfidence: score,
         topLabel: isCornLeaf ? 'corn_leaf' : 'not_corn_leaf',
         topLabelConfidence: isCornLeaf ? score : (1.0 - score),
+        usedGreenFallback: isCornLeaf && score < effectiveThreshold,
       );
     }
 
@@ -119,15 +154,35 @@ class YoloDetector {
     final topLabelConfidence = probs[topIndex];
     final cornLeafConfidence =
         probs.length > _cornLeafClassIndex ? probs[_cornLeafClassIndex] : 0.0;
+    final notCornLeafConfidence =
+        _notCornLeafClassIndex >= 0 && probs.length > _notCornLeafClassIndex
+            ? probs[_notCornLeafClassIndex]
+            : (topLabel.toLowerCase().contains('not_corn_leaf')
+                ? topLabelConfidence
+                : 0.0);
+    final effectiveThreshold = _effectiveThreshold(threshold, greenRatio);
+    final greenLeafStrong = greenRatio >= 0.18;
+    final weakCornButPlantLike = greenLeafStrong && cornLeafConfidence >= 0.16;
+    final possibleLabelMismatch =
+        greenLeafStrong && notCornLeafConfidence >= 0.80;
 
-    final isCornLeaf =
-        topIndex == _cornLeafClassIndex && cornLeafConfidence >= threshold;
+    final modelAccept = cornLeafConfidence >= effectiveThreshold;
+    final fallbackAccept =
+        !modelAccept && (weakCornButPlantLike || possibleLabelMismatch);
+    final isCornLeaf = modelAccept || fallbackAccept;
+    final finalConfidence = isCornLeaf
+        ? math.max(
+            cornLeafConfidence, greenLeafStrong ? 0.55 : cornLeafConfidence)
+        : cornLeafConfidence;
 
+    totalSw.stop();
+    debugPrint('Detector total classify in ${totalSw.elapsedMilliseconds} ms');
     return CornLeafInference(
       isCornLeaf: isCornLeaf,
-      cornLeafConfidence: cornLeafConfidence,
+      cornLeafConfidence: finalConfidence,
       topLabel: topLabel,
       topLabelConfidence: topLabelConfidence,
+      usedGreenFallback: fallbackAccept,
     );
   }
 
@@ -166,11 +221,17 @@ class YoloDetector {
     return 1.0 / (1.0 + math.exp(-value));
   }
 
+  double _effectiveThreshold(double threshold, double greenRatio) {
+    final adjusted = greenRatio >= 0.12 ? threshold - 0.10 : threshold;
+    return adjusted.clamp(0.24, 0.95).toDouble();
+  }
+
   Future<void> dispose() async {
     _interpreter?.close();
     _interpreter = null;
     _labels = <String>[];
     _cornLeafClassIndex = 0;
+    _notCornLeafClassIndex = -1;
   }
 }
 
@@ -182,7 +243,8 @@ Map<String, Object?>? _prepareInputForModel(
   final decoded = img.decodeImage(bytes);
   if (decoded == null) return null;
 
-  final resized = img.copyResize(decoded, width: inputW, height: inputH);
+  final cropped = _centerCropToSquare(decoded);
+  final resized = img.copyResize(cropped, width: inputW, height: inputH);
   var greenPixels = 0;
   final totalPixels = inputW * inputH;
 
@@ -217,4 +279,11 @@ Map<String, Object?>? _prepareInputForModel(
     'input': tensor,
     'greenRatio': totalPixels == 0 ? 0.0 : greenPixels / totalPixels,
   };
+}
+
+img.Image _centerCropToSquare(img.Image source) {
+  final side = math.min(source.width, source.height);
+  final x = ((source.width - side) / 2).floor();
+  final y = ((source.height - side) / 2).floor();
+  return img.copyCrop(source, x: x, y: y, width: side, height: side);
 }

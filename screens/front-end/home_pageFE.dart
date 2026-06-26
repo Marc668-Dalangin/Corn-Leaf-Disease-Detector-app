@@ -40,124 +40,107 @@ class _HomePageFEState extends State<HomePageFE>
   bool _isAnalyzing = false;
   bool _isPickingImage = false;
   int? _analysisDurationMs;
-  bool _isModelReady = false;
+  static const double _referenceMatchThreshold = 0.30;
+  static const Duration _modelInferenceTimeout = Duration(seconds: 12);
+  static const Duration _referenceMatchTimeout = Duration(seconds: 8);
 
-  static const double _cornLeafThreshold = 0.50;
-  static const double _datasetMatchThreshold = 0.36;
-  static const double _strongCornLeafConfidence = 0.80;
-  static const double _colorPatternStrongThreshold = 0.58;
-  static const double _colorPatternModelMinConfidence = 0.70;
-  static const double _datasetRescueThreshold = 0.46;
-  static const double _datasetRescueColorThreshold = 0.52;
-  static const double _datasetRescueModelMinConfidence = 0.40;
-
-  Future<void> _initModel() async {
-    final loaded = await YoloDetector.instance.loadModel();
-    if (!mounted) return;
-    setState(() {
-      _isModelReady = loaded;
-    });
+  int _targetImageSize() {
+    final cores = Platform.numberOfProcessors;
+    return cores <= 6 ? 768 : 1024;
   }
 
   Future<void> _pickAndAnalyzeImage(bool useCamera) async {
     if (_isPickingImage || _isAnalyzing) return;
 
     try {
-      if (!_isModelReady) {
-        await _initModel();
-        if (!_isModelReady) {
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Model not ready. Add assets/models/corn_leaf_classifier.tflite first.',
-              ),
-            ),
-          );
-          return;
-        }
-      }
-
       _isPickingImage = true;
       final picker = ImagePicker();
+      final targetSize = _targetImageSize();
       final XFile? pickedFile = await (useCamera
           ? picker.pickImage(
               source: ImageSource.camera,
-              maxWidth: 1280,
-              maxHeight: 1280,
+              maxWidth: targetSize.toDouble(),
+              maxHeight: targetSize.toDouble(),
               imageQuality: 85,
             )
           : picker.pickImage(
               source: ImageSource.gallery,
-              maxWidth: 1280,
-              maxHeight: 1280,
+              maxWidth: targetSize.toDouble(),
+              maxHeight: targetSize.toDouble(),
               imageQuality: 85,
             ));
       _isPickingImage = false;
 
       if (pickedFile == null) return;
 
+      final selectedImageFile = File(pickedFile.path);
+
       setState(() {
-        imageFile = File(pickedFile.path);
+        imageFile = null;
         inferenceResult = null;
         _isAnalyzing = true;
       });
 
-      final selectedImageFile = File(pickedFile.path);
-      final stopwatch = Stopwatch()..start();
-      final inference = await YoloDetector.instance
-          .classifyCornLeaf(
-            selectedImageFile,
-            threshold: _cornLeafThreshold,
-          );
+      await Future<void>.delayed(Duration.zero);
 
-      if (inference == null) {
-        stopwatch.stop();
-        if (!mounted) return;
-        setState(() {
-          _isAnalyzing = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to run model inference.')),
+      final stopwatch = Stopwatch()..start();
+      debugPrint(
+          'Reference identification started for ${selectedImageFile.path}');
+
+      final modelResult = await YoloDetector.instance
+          .classifyCornLeaf(selectedImageFile)
+          .timeout(_modelInferenceTimeout, onTimeout: () => null);
+
+      var isAccepted = modelResult?.isCornLeaf ?? false;
+      var confidence = modelResult?.cornLeafConfidence ?? 0.0;
+      var topLabel = modelResult?.topLabel ?? 'model_unavailable';
+      var topLabelConfidence = modelResult?.topLabelConfidence ?? confidence;
+      var usedGreenFallback = modelResult?.usedGreenFallback ?? false;
+      var usedReferenceMatch = false;
+      var referenceCount = 0;
+
+      if (!isAccepted) {
+        final matchResult = await CornLeafMatcher.instance
+            .match(
+              selectedImageFile,
+              threshold: _referenceMatchThreshold,
+            )
+            .timeout(
+              _referenceMatchTimeout,
+              onTimeout: () => const CornLeafMatchResult(
+                isMatch: false,
+                bestSimilarity: 0.0,
+                referenceCount: 0,
+              ),
+            );
+
+        final strongColorPattern = matchResult.bestColorSimilarity >= 0.72 &&
+            matchResult.bestGreenSimilarity >= 0.70;
+        final nearMatch = matchResult.bestSimilarity >= 0.28 &&
+            matchResult.bestShapeSimilarity >= 0.42;
+        final relaxedReferenceAccept =
+            matchResult.isMatch || strongColorPattern || nearMatch;
+
+        if (relaxedReferenceAccept) {
+          isAccepted = true;
+          usedReferenceMatch = true;
+          confidence = confidence > matchResult.bestSimilarity
+              ? confidence
+              : matchResult.bestSimilarity;
+          topLabel = 'healthy_reference_match';
+          topLabelConfidence = matchResult.bestSimilarity;
+        }
+        referenceCount = matchResult.referenceCount;
+
+        debugPrint(
+          'Reference fallback details: accepted=$relaxedReferenceAccept match=${matchResult.isMatch} similarity=${matchResult.bestSimilarity.toStringAsFixed(3)} shape=${matchResult.bestShapeSimilarity.toStringAsFixed(3)} color=${matchResult.bestColorSimilarity.toStringAsFixed(3)} green=${matchResult.bestGreenSimilarity.toStringAsFixed(3)} refs=${matchResult.referenceCount}',
         );
-        return;
       }
 
-      final datasetMatch = await CornLeafMatcher.instance
-          .match(
-            selectedImageFile,
-            threshold: _datasetMatchThreshold,
-          );
       stopwatch.stop();
-
-      final hasDatasetReferences = datasetMatch.referenceCount > 0;
-      final acceptedByDatasetRescue = hasDatasetReferences &&
-          !inference.isCornLeaf &&
-          inference.cornLeafConfidence >= _datasetRescueModelMinConfidence &&
-          datasetMatch.bestSimilarity >= _datasetRescueThreshold &&
-          datasetMatch.bestColorSimilarity >= _datasetRescueColorThreshold;
-      final acceptedByDataset =
-          hasDatasetReferences && (datasetMatch.isMatch || acceptedByDatasetRescue);
-      final acceptedByColorPattern = !acceptedByDataset &&
-          hasDatasetReferences &&
-          datasetMatch.bestColorSimilarity >= _colorPatternStrongThreshold &&
-          (inference.isCornLeaf ||
-              inference.cornLeafConfidence >= _colorPatternModelMinConfidence);
-      // Allow clear corn-leaf predictions even when reference matching is imperfect.
-      final acceptedByModelOnly = !acceptedByDataset &&
-          !acceptedByColorPattern &&
-          inference.isCornLeaf &&
-          inference.cornLeafConfidence >= _strongCornLeafConfidence;
-      final isAccepted =
-          acceptedByDataset || acceptedByColorPattern || acceptedByModelOnly;
-      final predicted = isAccepted
-          ? 'Health Corn Leaf'
-          : _buildDeniedStatus(
-              inference: inference,
-              datasetMatch: datasetMatch,
-              hasDatasetReferences: hasDatasetReferences,
-            );
-      final confidence = inference.cornLeafConfidence;
+      debugPrint(
+          'Total pipeline completed in ${stopwatch.elapsedMilliseconds} ms');
+      final predicted = isAccepted ? 'Corn Health' : 'Not Corn Leaf';
       final analysisDuration = stopwatch.elapsedMilliseconds;
 
       if (!mounted) return;
@@ -167,60 +150,17 @@ class _HomePageFEState extends State<HomePageFE>
         inferenceResult = {
           'status': predicted,
           'confidence': confidence,
-          'topLabel': inference.topLabel,
-          'topLabelConfidence': inference.topLabelConfidence,
-          'datasetSimilarity': datasetMatch.bestSimilarity,
-          'datasetShapeSimilarity': datasetMatch.bestShapeSimilarity,
-          'datasetColorSimilarity': datasetMatch.bestColorSimilarity,
-          'datasetGreenSimilarity': datasetMatch.bestGreenSimilarity,
-          'datasetThreshold': _datasetMatchThreshold,
-          'acceptedByDatasetRescue': acceptedByDatasetRescue,
-          'acceptedByColorPattern': acceptedByColorPattern,
-          'acceptedByModelOnly': acceptedByModelOnly,
+          'topLabel': topLabel,
+          'topLabelConfidence': topLabelConfidence,
+          'usedReferenceMatch': usedReferenceMatch,
+          'usedGreenFallback': usedGreenFallback,
+          'referenceCount': referenceCount,
+          'referenceSimilarity':
+              topLabel == 'healthy_reference_match' ? topLabelConfidence : 0.0,
         };
         _isAnalyzing = false;
         _analysisDurationMs = analysisDuration;
       });
-
-      if (!hasDatasetReferences && !isAccepted && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Reference dataset is unavailable, so only the model score could be used.',
-            ),
-          ),
-        );
-      }
-
-      if (acceptedByDatasetRescue && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Accepted by strong dataset similarity even though model confidence was borderline.',
-            ),
-          ),
-        );
-      }
-
-      if (acceptedByModelOnly && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Accepted by model confidence even though dataset similarity is low.',
-            ),
-          ),
-        );
-      }
-
-      if (acceptedByColorPattern && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Accepted by strong corn-leaf color pattern match from dataset.',
-            ),
-          ),
-        );
-      }
 
       if (mounted) {
         Navigator.of(context).push(
@@ -236,11 +176,6 @@ class _HomePageFEState extends State<HomePageFE>
               },
             ),
           ),
-        );
-
-        // Do not block navigation while offline/local save + sync runs.
-        unawaited(
-          _saveAnalysisResultToJson(selectedImageFile, predicted, confidence),
         );
       }
     } catch (e) {
@@ -308,26 +243,6 @@ class _HomePageFEState extends State<HomePageFE>
     });
   }
 
-  String _buildDeniedStatus({
-    required CornLeafInference inference,
-    required CornLeafMatchResult datasetMatch,
-    required bool hasDatasetReferences,
-  }) {
-    if (!hasDatasetReferences) {
-      return inference.isCornLeaf
-          ? 'Denied: Dataset Unavailable'
-          : 'Denied: Not a Corn Leaf';
-    }
-
-    final looksLikeCornLeaf = inference.cornLeafConfidence >= 0.35 ||
-        datasetMatch.bestColorSimilarity >= 0.45 ||
-        datasetMatch.bestSimilarity >= 0.32;
-
-    return looksLikeCornLeaf
-        ? 'Denied: Not Close Enough to Healthy Corn Dataset'
-        : 'Denied: Not a Corn Leaf';
-  }
-
   String? _buildAnalysisExtraInfo() {
     if (inferenceResult == null && _analysisDurationMs == null) {
       return null;
@@ -340,24 +255,28 @@ class _HomePageFEState extends State<HomePageFE>
 
     final result = inferenceResult;
     if (result != null) {
-      final datasetSimilarity = (result['datasetSimilarity'] as double?) ?? 0.0;
-      final shapeSimilarity =
-          (result['datasetShapeSimilarity'] as double?) ?? 0.0;
-      final colorSimilarity =
-          (result['datasetColorSimilarity'] as double?) ?? 0.0;
-      final greenSimilarity =
-          (result['datasetGreenSimilarity'] as double?) ?? 0.0;
+      final topLabel = result['topLabel'] as String?;
+      final topLabelConfidence =
+          (result['topLabelConfidence'] as double?) ?? 0.0;
+      final usedReferenceMatch =
+          (result['usedReferenceMatch'] as bool?) ?? false;
+      final usedGreenFallback = (result['usedGreenFallback'] as bool?) ?? false;
+      final referenceCount = (result['referenceCount'] as int?) ?? 0;
+      final referenceSimilarity =
+          (result['referenceSimilarity'] as double?) ?? 0.0;
 
-      lines.add(
-        'Dataset ${(datasetSimilarity * 100).toStringAsFixed(0)}% | Shape ${(shapeSimilarity * 100).toStringAsFixed(0)}% | Color ${(colorSimilarity * 100).toStringAsFixed(0)}% | Green ${(greenSimilarity * 100).toStringAsFixed(0)}%',
-      );
+      if (topLabel != null && topLabel.isNotEmpty) {
+        lines.add(
+          'Model label: $topLabel (${(topLabelConfidence * 100).toStringAsFixed(0)}%)',
+        );
+      }
 
-      if ((result['acceptedByDatasetRescue'] as bool?) ?? false) {
-        lines.add('Decision: accepted by dataset rescue');
-      } else if ((result['acceptedByColorPattern'] as bool?) ?? false) {
-        lines.add('Decision: accepted by color pattern');
-      } else if ((result['acceptedByModelOnly'] as bool?) ?? false) {
-        lines.add('Decision: accepted by model confidence');
+      if (usedReferenceMatch) {
+        lines.add(
+          'Decision: accepted by healthy reference match ($referenceCount refs, ${(referenceSimilarity * 100).toStringAsFixed(0)}%)',
+        );
+      } else if (usedGreenFallback) {
+        lines.add('Decision: accepted by model green fallback');
       }
     }
 
@@ -382,7 +301,7 @@ class _HomePageFEState extends State<HomePageFE>
     );
 
     _syncLegacyPendingResults();
-    unawaited(_initModel());
+    unawaited(_warmAnalyzers());
   }
 
   Future<void> _syncLegacyPendingResults() async {
@@ -393,10 +312,21 @@ class _HomePageFEState extends State<HomePageFE>
     }
   }
 
+  Future<void> _warmAnalyzers() async {
+    try {
+      await Future.wait<void>([
+        YoloDetector.instance.loadModel(),
+        CornLeafMatcher.instance.loadReferences(),
+      ]);
+      debugPrint('Analyzers warmed successfully');
+    } catch (e) {
+      debugPrint('Analyzer warmup failed: $e');
+    }
+  }
+
   @override
   void dispose() {
     _drawerController.dispose();
-    unawaited(YoloDetector.instance.dispose());
     super.dispose();
   }
 

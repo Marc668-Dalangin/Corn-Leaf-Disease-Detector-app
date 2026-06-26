@@ -27,7 +27,12 @@ class ImageDisplay extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 20),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.file(imageFile!, fit: BoxFit.cover),
+            child: Image.file(
+              imageFile!,
+              fit: BoxFit.cover,
+              cacheWidth: 900,
+              filterQuality: FilterQuality.low,
+            ),
           ),
         ),
         if (isLoading)
