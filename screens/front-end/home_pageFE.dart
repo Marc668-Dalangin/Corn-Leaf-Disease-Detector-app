@@ -1,8 +1,6 @@
 import 'dart:io';
 import 'dart:async';
 
-import 'dart:math';
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -21,6 +19,8 @@ import '../../main.dart';
 import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_image_store.dart';
 import '../../storage/offline_sync_service.dart';
+import '../../services/corn_leaf_matcher.dart';
+import '../../services/yolo_detector.dart';
 
 class HomePageFE extends StatefulWidget {
   const HomePageFE({super.key});
@@ -38,59 +38,215 @@ class _HomePageFEState extends State<HomePageFE>
   File? imageFile;
   Map<String, dynamic>? inferenceResult;
   bool _isAnalyzing = false;
+  bool _isPickingImage = false;
   int? _analysisDurationMs;
+  bool _isModelReady = false;
+
+  static const double _cornLeafThreshold = 0.50;
+  static const double _datasetMatchThreshold = 0.38;
+  static const double _strongCornLeafConfidence = 0.80;
+  static const Duration _inferenceTimeout = Duration(seconds: 12);
+  static const Duration _datasetTimeout = Duration(seconds: 12);
+
+  Future<void> _initModel() async {
+    final loaded = await YoloDetector.instance.loadModel();
+    if (!mounted) return;
+    setState(() {
+      _isModelReady = loaded;
+    });
+  }
 
   Future<void> _pickAndAnalyzeImage(bool useCamera) async {
-    final picker = ImagePicker();
-    final XFile? pickedFile = await (useCamera
-        ? picker.pickImage(source: ImageSource.camera)
-        : picker.pickImage(source: ImageSource.gallery));
+    if (_isPickingImage || _isAnalyzing) return;
 
-    if (pickedFile == null) return;
+    try {
+      if (!_isModelReady) {
+        await _initModel();
+        if (!_isModelReady) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Model not ready. Add assets/models/corn_leaf_classifier.tflite first.',
+              ),
+            ),
+          );
+          return;
+        }
+      }
 
-    setState(() {
-      imageFile = File(pickedFile.path);
-      inferenceResult = null;
-      _isAnalyzing = true;
-    });
+      _isPickingImage = true;
+      final picker = ImagePicker();
+      final XFile? pickedFile = await (useCamera
+          ? picker.pickImage(
+              source: ImageSource.camera,
+              maxWidth: 1280,
+              maxHeight: 1280,
+              imageQuality: 85,
+            )
+          : picker.pickImage(
+              source: ImageSource.gallery,
+              maxWidth: 1280,
+              maxHeight: 1280,
+              imageQuality: 85,
+            ));
+      _isPickingImage = false;
 
-    final selectedImageFile = File(pickedFile.path);
-    final stopwatch = Stopwatch()..start();
-    final predicted = _randomDisease();
-    stopwatch.stop();
-    const confidence = 0.0;
-    final analysisDuration = stopwatch.elapsedMilliseconds;
+      if (pickedFile == null) return;
 
-    if (!mounted) return;
+      setState(() {
+        imageFile = File(pickedFile.path);
+        inferenceResult = null;
+        _isAnalyzing = true;
+      });
 
-    setState(() {
-      imageFile = selectedImageFile;
-      inferenceResult = {'status': predicted, 'confidence': confidence};
-      _isAnalyzing = false;
-      _analysisDurationMs = analysisDuration;
-    });
+      final selectedImageFile = File(pickedFile.path);
+      final stopwatch = Stopwatch()..start();
+      final inference = await YoloDetector.instance
+          .classifyCornLeaf(
+            selectedImageFile,
+            threshold: _cornLeafThreshold,
+          )
+          .timeout(_inferenceTimeout, onTimeout: () => null);
+      stopwatch.stop();
 
-    // No ML/image processing pipeline: always accept the selected image.
+      if (inference == null) {
+        if (!mounted) return;
+        setState(() {
+          _isAnalyzing = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to run model inference.')),
+        );
+        return;
+      }
 
-    if (mounted) {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => AnalysisResultPageFE(
-            imageFile: selectedImageFile,
-            diseaseName: predicted,
-            onAnalyzedAnotherImage: _resetToHome,
-            onBackToHome: _resetToHome,
-            onSaveResult: () async {
-              await _saveAnalysisResultToJson(
-                  selectedImageFile, predicted, confidence);
-            },
+      if (!inference.isCornLeaf) {
+        final analysisDuration = stopwatch.elapsedMilliseconds;
+        if (!mounted) return;
+        setState(() {
+          imageFile = selectedImageFile;
+          inferenceResult = {
+            'status': 'Denied: Not a Corn Leaf',
+            'confidence': inference.cornLeafConfidence,
+            'topLabel': inference.topLabel,
+            'topLabelConfidence': inference.topLabelConfidence,
+            'datasetSimilarity': 0.0,
+            'datasetThreshold': _datasetMatchThreshold,
+          };
+          _isAnalyzing = false;
+          _analysisDurationMs = analysisDuration;
+        });
+
+        if (mounted) {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => AnalysisResultPageFE(
+                imageFile: selectedImageFile,
+                diseaseName: 'Denied: Not a Corn Leaf',
+                onAnalyzedAnotherImage: _resetToHome,
+                onBackToHome: _resetToHome,
+                onSaveResult: () async {},
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      final datasetMatch = await CornLeafMatcher.instance
+          .match(
+            selectedImageFile,
+            threshold: _datasetMatchThreshold,
+          )
+          .timeout(
+            _datasetTimeout,
+            onTimeout: () => const CornLeafMatchResult(
+              isMatch: false,
+              bestSimilarity: 0.0,
+              referenceCount: 0,
+            ),
+          );
+
+      final hasDatasetReferences = datasetMatch.referenceCount > 0;
+      final acceptedByDataset = hasDatasetReferences && datasetMatch.isMatch;
+      // Allow clear corn-leaf predictions even when reference matching is imperfect.
+      final acceptedByModelOnly = !acceptedByDataset &&
+          inference.cornLeafConfidence >= _strongCornLeafConfidence;
+      final isAccepted = acceptedByDataset || acceptedByModelOnly;
+      final predicted = isAccepted
+          ? 'Health Corn Leaf'
+          : 'Denied: Not in Healthy Corn Dataset';
+      final confidence = inference.cornLeafConfidence;
+      final analysisDuration = stopwatch.elapsedMilliseconds;
+
+      if (!mounted) return;
+
+      setState(() {
+        imageFile = selectedImageFile;
+        inferenceResult = {
+          'status': predicted,
+          'confidence': confidence,
+          'topLabel': inference.topLabel,
+          'topLabelConfidence': inference.topLabelConfidence,
+          'datasetSimilarity': datasetMatch.bestSimilarity,
+          'datasetThreshold': _datasetMatchThreshold,
+          'acceptedByModelOnly': acceptedByModelOnly,
+        };
+        _isAnalyzing = false;
+        _analysisDurationMs = analysisDuration;
+      });
+
+      if (!hasDatasetReferences && !acceptedByModelOnly && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Reference dataset unavailable or timed out. Result denied by safety rule.',
+            ),
           ),
-        ),
-      );
+        );
+      }
 
-      // Do not block navigation while offline/local save + sync runs.
-      unawaited(
-        _saveAnalysisResultToJson(selectedImageFile, predicted, confidence),
+      if (acceptedByModelOnly && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Accepted by model confidence even though dataset similarity is low.',
+            ),
+          ),
+        );
+      }
+
+      if (mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => AnalysisResultPageFE(
+              imageFile: selectedImageFile,
+              diseaseName: predicted,
+              onAnalyzedAnotherImage: _resetToHome,
+              onBackToHome: _resetToHome,
+              onSaveResult: () async {
+                await _saveAnalysisResultToJson(
+                    selectedImageFile, predicted, confidence);
+              },
+            ),
+          ),
+        );
+
+        // Do not block navigation while offline/local save + sync runs.
+        unawaited(
+          _saveAnalysisResultToJson(selectedImageFile, predicted, confidence),
+        );
+      }
+    } catch (e) {
+      _isPickingImage = false;
+      debugPrint('Analyze flow failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _isAnalyzing = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Image analysis failed: $e')),
       );
     }
   }
@@ -147,20 +303,6 @@ class _HomePageFEState extends State<HomePageFE>
     });
   }
 
-  static const List<String> _defaultDiseases = <String>[
-    'Corn Common Rust',
-    'Corn Gray Spot',
-    'Corn Health',
-    'Corn Northern Leaf Blight',
-    'Corn Southern Leaf Blight',
-    'Mosaic',
-  ];
-
-  String _randomDisease() {
-    final i = Random().nextInt(_defaultDiseases.length);
-    return _defaultDiseases[i];
-  }
-
   @override
   void initState() {
     super.initState();
@@ -179,6 +321,7 @@ class _HomePageFEState extends State<HomePageFE>
     );
 
     _syncLegacyPendingResults();
+    unawaited(_initModel());
   }
 
   Future<void> _syncLegacyPendingResults() async {
@@ -192,6 +335,7 @@ class _HomePageFEState extends State<HomePageFE>
   @override
   void dispose() {
     _drawerController.dispose();
+    unawaited(YoloDetector.instance.dispose());
     super.dispose();
   }
 
