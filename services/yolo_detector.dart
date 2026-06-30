@@ -35,6 +35,25 @@ class YoloDetector {
 
   static const String _modelAssetPath =
       'assets/models/corn_leaf_classifier.tflite';
+
+  static bool shouldAcceptCornLeaf({
+    required double modelScore,
+    required double greenRatio,
+    required double referenceSimilarity,
+  }) {
+    if (modelScore >= 0.84) {
+      return true;
+    }
+
+    if (modelScore >= 0.72 &&
+        greenRatio >= 0.24 &&
+        referenceSimilarity >= 0.90) {
+      return true;
+    }
+
+    return modelScore >= 0.76 && referenceSimilarity >= 0.96;
+  }
+
   static const String _labelsAssetPath = 'assets/models/labels.txt';
   static const double _defaultThreshold = 0.38;
 
@@ -154,21 +173,18 @@ class YoloDetector {
     // Applying softmax to one value always returns 1.0 and causes false accepts.
     if (rawOutput.length == 1) {
       final score = _binaryScore(rawOutput.first);
-      final strongPlantLike = greenRatio >= 0.12;
+      final strongPlantLike = greenRatio >= 0.24;
       final effectiveThreshold = _effectiveThreshold(threshold, greenRatio);
-      final relaxedThreshold =
-          (effectiveThreshold - 0.14).clamp(0.18, 0.95).toDouble();
-      const minimumGreenRatioForAcceptance = 0.10;
-      final acceptsByThreshold = score >= effectiveThreshold &&
-          greenRatio >= minimumGreenRatioForAcceptance;
-      final acceptsByGreenRelax = strongPlantLike && score >= relaxedThreshold;
+      final minimumScoreForAcceptance = math.max(0.78, effectiveThreshold);
+      final acceptsByThreshold =
+          score >= minimumScoreForAcceptance && greenRatio >= 0.16;
+      final acceptsByGreenRelax = strongPlantLike && score >= 0.86;
       final isCornLeaf = acceptsByThreshold || acceptsByGreenRelax;
       final usedGreenFallback = !acceptsByThreshold && acceptsByGreenRelax;
 
       debugPrint(
         'Detector one-class raw=${rawOutput.first} score=${score.toStringAsFixed(4)} '
         'threshold=${effectiveThreshold.toStringAsFixed(4)} '
-        'relaxed=${relaxedThreshold.toStringAsFixed(4)} '
         'greenRatio=${greenRatio.toStringAsFixed(4)} '
         'accepted=$isCornLeaf',
       );

@@ -115,9 +115,8 @@ class _HomePageFEState extends State<HomePageFE>
         final modelScore = modelResult?.cornLeafConfidence ?? 0.0;
         final modelGreenRatio = modelResult?.greenRatio ?? 0.0;
         const weakModelThreshold = 0.20;
-        const strongReferenceThreshold = 0.70;
-        const combinedThreshold = 0.70;
-        const minimumGreenRatioForReference = 0.10;
+        const strongReferenceThreshold = 0.84;
+        const minimumGreenRatioForReference = 0.20;
 
         if (modelScore >= weakModelThreshold ||
             modelGreenRatio >= minimumGreenRatioForReference) {
@@ -136,22 +135,15 @@ class _HomePageFEState extends State<HomePageFE>
               );
 
           final refSim = matchResult.bestSimilarity;
-          final strongRef = refSim >= strongReferenceThreshold ||
-              (matchResult.bestColorSimilarity >= 0.80 &&
-                  matchResult.bestGreenSimilarity >= 0.75);
 
-          final modelWeight = 0.7;
-          final refWeight = 0.3;
-          final combinedScore =
-              (modelWeight * modelScore) + (refWeight * refSim);
           debugRefSim = refSim;
-          debugCombinedScore = combinedScore;
+          debugCombinedScore = refSim;
 
-          if (matchResult.isMatch ||
-              strongRef ||
-              (modelScore >= 0.35 &&
-                  modelGreenRatio >= minimumGreenRatioForReference &&
-                  combinedScore >= combinedThreshold)) {
+          if (YoloDetector.shouldAcceptCornLeaf(
+            modelScore: modelScore,
+            greenRatio: modelGreenRatio,
+            referenceSimilarity: refSim,
+          )) {
             isAccepted = true;
             usedReferenceMatch = true;
             confidence = math.max(confidence, refSim);
@@ -161,7 +153,7 @@ class _HomePageFEState extends State<HomePageFE>
           referenceCount = matchResult.referenceCount;
 
           debugPrint(
-            'Reference fallback details: match=${matchResult.isMatch} refSim=${refSim.toStringAsFixed(3)} modelScore=${modelScore.toStringAsFixed(3)} combined=${combinedScore.toStringAsFixed(3)} shape=${matchResult.bestShapeSimilarity.toStringAsFixed(3)} color=${matchResult.bestColorSimilarity.toStringAsFixed(3)} green=${matchResult.bestGreenSimilarity.toStringAsFixed(3)} refs=${matchResult.referenceCount}',
+            'Reference fallback details: match=${matchResult.isMatch} refSim=${refSim.toStringAsFixed(3)} modelScore=${modelScore.toStringAsFixed(3)} combined=${debugCombinedScore.toStringAsFixed(3)} shape=${matchResult.bestShapeSimilarity.toStringAsFixed(3)} color=${matchResult.bestColorSimilarity.toStringAsFixed(3)} green=${matchResult.bestGreenSimilarity.toStringAsFixed(3)} refs=${matchResult.referenceCount}',
           );
         } else {
           debugRefSim = 0.0;
