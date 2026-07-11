@@ -109,7 +109,9 @@ class ProfilePageFE extends StatelessWidget {
                               future: _resolveUsername(),
                               builder: (context, snapshot) {
                                 final fallback =
-                                    user.email ?? user.uid ?? 'User';
+                                    (user.email?.isNotEmpty == true)
+                                        ? user.email!
+                                        : user.uid;
                                 final name = snapshot.data;
                                 if (snapshot.connectionState ==
                                     ConnectionState.waiting) {

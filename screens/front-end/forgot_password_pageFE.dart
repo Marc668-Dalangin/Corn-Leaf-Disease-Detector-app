@@ -297,38 +297,7 @@ class _ForgotPasswordPageFEState extends State<ForgotPasswordPageFE> {
     );
   }
 
-  Widget _buildWaitingConfirmationCard({required double uiScale}) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: const Color(0xFF2F7F39).withOpacity(0.15),
-        borderRadius: BorderRadius.circular(15),
-      ),
-      padding: EdgeInsets.all(16 * uiScale),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Waiting for confirmation',
-            style: TextStyle(
-              fontSize: 16 * uiScale,
-              fontWeight: FontWeight.w800,
-              color: Colors.black,
-            ),
-          ),
-          SizedBox(height: 8 * uiScale),
-          Text(
-            'Please check your email and click the confirmation link. Then press Confirm to continue.',
-            style: TextStyle(
-              fontSize: 13 * uiScale,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF828282),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  // waiting confirmation card removed (unused)
 
   Widget _buildTextField({
     required TextEditingController controller,

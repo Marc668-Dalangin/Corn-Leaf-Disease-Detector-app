@@ -14,7 +14,6 @@ class ForgotPasswordPage extends StatefulWidget {
 class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   final emailController = TextEditingController();
 
-
   String? _lastSentEmail;
 
   @override
@@ -33,14 +32,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     _lastSentEmail = email.trim();
   }
 
-  String? _lastOtp;
-
-  String _generateOtp() {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    // Deterministic-ish for demo purposes; replace with secure RNG in production.
-    final seed = now % 1000000;
-    return seed.toString().padLeft(6, '0');
-  }
+  // Removed unused OTP fields/helpers to satisfy analyzer.
 
   Future<void> _onCheckConfirmation() async {
     if (_lastSentEmail == null || _lastSentEmail!.isEmpty) {

@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -20,7 +19,7 @@ import '../../main.dart';
 import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_image_store.dart';
 import '../../storage/offline_sync_service.dart';
-import '../../services/corn_leaf_matcher.dart';
+import '../../services/inference_isolate.dart';
 import '../../services/yolo_detector.dart';
 
 class HomePageFE extends StatefulWidget {
@@ -37,13 +36,11 @@ class _HomePageFEState extends State<HomePageFE>
   bool _isDrawerOpen = false;
 
   File? imageFile;
-  Map<String, dynamic>? inferenceResult;
+  ImageAnalysisResult? analysisResult;
   bool _isAnalyzing = false;
   bool _isPickingImage = false;
   int? _analysisDurationMs;
-  static const double _referenceMatchThreshold = 0.60;
-  static const Duration _modelInferenceTimeout = Duration(seconds: 12);
-  static const Duration _referenceMatchTimeout = Duration(seconds: 8);
+  static const Duration _modelInferenceTimeout = Duration(seconds: 8);
 
   int _targetImageSize() {
     final cores = Platform.numberOfProcessors;
@@ -78,120 +75,35 @@ class _HomePageFEState extends State<HomePageFE>
 
       setState(() {
         imageFile = null;
-        inferenceResult = null;
+        analysisResult = null;
         _isAnalyzing = true;
       });
 
       await Future<void>.delayed(Duration.zero);
 
       final stopwatch = Stopwatch()..start();
-      debugPrint(
-          'Reference identification started for ${selectedImageFile.path}');
+      debugPrint('Image analysis started for ${selectedImageFile.path}');
 
-      final modelResult = await YoloDetector.instance
-          .classifyCornLeaf(selectedImageFile)
-          .timeout(_modelInferenceTimeout, onTimeout: () => null);
-      var isAccepted = modelResult?.isCornLeaf ?? false;
-      var confidence = modelResult?.cornLeafConfidence ?? 0.0;
-      var topLabel = modelResult?.topLabel ?? 'model_unavailable';
-      var topLabelConfidence = modelResult?.topLabelConfidence ?? confidence;
-      var usedGreenFallback = modelResult?.usedGreenFallback ?? false;
-      var usedReferenceMatch = false;
-      var referenceCount = 0;
+      final minimumAnalysisDuration = const Duration(seconds: 2);
+      final ImageAnalysisResult? result = await YoloDetector.instance
+          .analyzeImageWithFallback(selectedImageFile, verbose: true);
 
-      double debugRefSim = 0.0;
-      double debugCombinedScore = 0.0;
-      // Immediate accept when model reports a very high confidence.
-      try {
-        if (modelResult != null) {
-          debugPrint(
-              'ModelResult: isCornLeaf=${modelResult.isCornLeaf} score=${modelResult.cornLeafConfidence.toStringAsFixed(4)} top=${modelResult.topLabel} green=${modelResult.greenRatio.toStringAsFixed(4)} usedGreenFallback=${modelResult.usedGreenFallback}');
-        }
-      } catch (e) {
-        debugPrint('Model debug logging failed: $e');
-      }
-
-      if (!isAccepted) {
-        final modelScore = modelResult?.cornLeafConfidence ?? 0.0;
-        final modelGreenRatio = modelResult?.greenRatio ?? 0.0;
-        const weakModelThreshold = 0.20;
-        const strongReferenceThreshold = 0.84;
-        const minimumGreenRatioForReference = 0.20;
-
-        if (modelScore >= weakModelThreshold ||
-            modelGreenRatio >= minimumGreenRatioForReference) {
-          final matchResult = await CornLeafMatcher.instance
-              .match(
-                selectedImageFile,
-                threshold: _referenceMatchThreshold,
-              )
-              .timeout(
-                _referenceMatchTimeout,
-                onTimeout: () => const CornLeafMatchResult(
-                  isMatch: false,
-                  bestSimilarity: 0.0,
-                  referenceCount: 0,
-                ),
-              );
-
-          final refSim = matchResult.bestSimilarity;
-
-          debugRefSim = refSim;
-          debugCombinedScore = refSim;
-
-          if (YoloDetector.shouldAcceptCornLeaf(
-            modelScore: modelScore,
-            greenRatio: modelGreenRatio,
-            referenceSimilarity: refSim,
-          )) {
-            isAccepted = true;
-            usedReferenceMatch = true;
-            confidence = math.max(confidence, refSim);
-            topLabel = 'healthy_reference_match';
-            topLabelConfidence = math.max(topLabelConfidence, refSim);
-          }
-          referenceCount = matchResult.referenceCount;
-
-          debugPrint(
-            'Reference fallback details: match=${matchResult.isMatch} refSim=${refSim.toStringAsFixed(3)} modelScore=${modelScore.toStringAsFixed(3)} combined=${debugCombinedScore.toStringAsFixed(3)} shape=${matchResult.bestShapeSimilarity.toStringAsFixed(3)} color=${matchResult.bestColorSimilarity.toStringAsFixed(3)} green=${matchResult.bestGreenSimilarity.toStringAsFixed(3)} refs=${matchResult.referenceCount}',
-          );
-        } else {
-          debugRefSim = 0.0;
-          debugCombinedScore = 0.0;
-          referenceCount = 0;
-          debugPrint(
-            'Reference fallback skipped: modelScore=${modelScore.toStringAsFixed(3)} greenRatio=${modelGreenRatio.toStringAsFixed(3)} below thresholds',
-          );
-        }
-      }
+      final bool isAccepted = result?.isCornLeaf ?? false;
+      final String predicted = result?.status ?? 'Not Corn Leaf';
+      final double confidence = result?.confidence ?? 0.0;
 
       stopwatch.stop();
-      debugPrint(
-          'Total pipeline completed in ${stopwatch.elapsedMilliseconds} ms');
-      final predicted = isAccepted ? 'Corn Health' : 'Not Corn Leaf';
+      final elapsed = stopwatch.elapsed;
+      if (elapsed < minimumAnalysisDuration) {
+        await Future<void>.delayed(minimumAnalysisDuration - elapsed);
+      }
       final analysisDuration = stopwatch.elapsedMilliseconds;
 
       if (!mounted) return;
 
       setState(() {
         imageFile = selectedImageFile;
-        inferenceResult = {
-          'status': predicted,
-          'confidence': confidence,
-          'topLabel': topLabel,
-          'topLabelConfidence': topLabelConfidence,
-          'usedReferenceMatch': usedReferenceMatch,
-          'usedGreenFallback': usedGreenFallback,
-          'referenceCount': referenceCount,
-          'referenceSimilarity':
-              topLabel == 'healthy_reference_match' ? topLabelConfidence : 0.0,
-          'debugModelScore': modelResult?.cornLeafConfidence ?? 0.0,
-          'debugTopLabel': modelResult?.topLabel ?? 'none',
-          'debugGreenRatio': modelResult?.greenRatio ?? 0.0,
-          'debugRefSim': debugRefSim,
-          'debugCombinedScore': debugCombinedScore,
-          'autoSaved': isAccepted,
-        };
+        analysisResult = result;
         _isAnalyzing = false;
         _analysisDurationMs = analysisDuration;
       });
@@ -210,6 +122,7 @@ class _HomePageFEState extends State<HomePageFE>
             builder: (_) => AnalysisResultPageFE(
               imageFile: selectedImageFile,
               diseaseName: predicted,
+              debugInfo: _buildDebugText(),
               onAnalyzedAnotherImage: _resetToHome,
               onBackToHome: _resetToHome,
               onSaveResult: () async {
@@ -279,14 +192,14 @@ class _HomePageFEState extends State<HomePageFE>
   void _resetToHome() {
     setState(() {
       imageFile = null;
-      inferenceResult = null;
+      analysisResult = null;
       _isAnalyzing = false;
       _analysisDurationMs = null;
     });
   }
 
   String? _buildAnalysisExtraInfo() {
-    if (inferenceResult == null && _analysisDurationMs == null) {
+    if (analysisResult == null && _analysisDurationMs == null) {
       return null;
     }
 
@@ -295,47 +208,88 @@ class _HomePageFEState extends State<HomePageFE>
       lines.add('Processed in ${_analysisDurationMs!} ms');
     }
 
-    final result = inferenceResult;
-    if (result != null) {
-      final topLabel = result['topLabel'] as String?;
-      final topLabelConfidence =
-          (result['topLabelConfidence'] as double?) ?? 0.0;
-      final usedReferenceMatch =
-          (result['usedReferenceMatch'] as bool?) ?? false;
-      final usedGreenFallback = (result['usedGreenFallback'] as bool?) ?? false;
-      final referenceCount = (result['referenceCount'] as int?) ?? 0;
-      final referenceSimilarity =
-          (result['referenceSimilarity'] as double?) ?? 0.0;
-      final debugModelScore = (result['debugModelScore'] as double?) ?? 0.0;
-      final debugTopLabel = result['debugTopLabel'] as String?;
-      final debugGreenRatio = (result['debugGreenRatio'] as double?) ?? 0.0;
-
-      if (topLabel != null && topLabel.isNotEmpty) {
-        lines.add(
-          'Model label: $topLabel (${(topLabelConfidence * 100).toStringAsFixed(0)}%)',
-        );
+    if (analysisResult != null) {
+      lines.add(
+        'Model label: ${analysisResult!.topLabel} (${(analysisResult!.topLabelConfidence * 100).toStringAsFixed(0)}%)',
+      );
+      final cornLeafDebug =
+          _buildCornLeafDebugInfo(analysisResult!.cornLeafInference);
+      if (cornLeafDebug.isNotEmpty) {
+        lines.add(cornLeafDebug);
       }
-      if (debugTopLabel != null && debugTopLabel.isNotEmpty) {
-        lines.add(
-          'Raw label: $debugTopLabel, score: ${(debugModelScore * 100).toStringAsFixed(0)}%',
-        );
-      }
-      if (debugGreenRatio > 0) {
-        lines.add(
-          'Green ratio: ${(debugGreenRatio * 100).toStringAsFixed(0)}%',
-        );
-      }
-
-      if (usedReferenceMatch) {
-        lines.add(
-          'Decision: accepted by healthy reference match ($referenceCount refs, ${(referenceSimilarity * 100).toStringAsFixed(0)}%)',
-        );
-      } else if (usedGreenFallback) {
-        lines.add('Decision: accepted by model green fallback');
+      final diseaseDebug = _buildDiseaseDebugInfo(analysisResult);
+      if (diseaseDebug.isNotEmpty) {
+        lines.add(diseaseDebug);
       }
     }
 
     return lines.isEmpty ? null : lines.join('\n');
+  }
+
+  String _buildCornLeafDebugInfo(CornLeafInference? cornResult) {
+    if (cornResult == null) {
+      return 'Corn leaf inference unavailable.';
+    }
+
+    final buffer = StringBuffer();
+    buffer.writeln(
+        'Corn gate: ${cornResult.isCornLeaf ? 'accepted' : 'rejected'}');
+    buffer.writeln(
+      'Gate confidence: ${(cornResult.cornLeafConfidence * 100).toStringAsFixed(0)}%',
+    );
+    buffer.writeln('Top label: ${cornResult.topLabel}');
+    buffer.writeln(
+      'Avg saturation: ${(cornResult.avgSaturation * 100).toStringAsFixed(1)}%',
+    );
+    buffer.writeln(
+        'Avg value: ${(cornResult.avgValue * 100).toStringAsFixed(1)}%');
+    buffer.writeln(
+        'Green ratio: ${(cornResult.greenRatio * 100).toStringAsFixed(0)}%');
+    buffer.writeln('Blur score: ${cornResult.blurScore.toStringAsFixed(3)}');
+
+    return buffer.toString().trim();
+  }
+
+  String _buildDiseaseDebugInfo(ImageAnalysisResult? analysisResult) {
+    if (analysisResult == null) {
+      return 'Inference fallback used.';
+    }
+
+    final diseaseResult = analysisResult.diseaseInference;
+    if (diseaseResult == null) {
+      if (analysisResult.isCornLeaf) {
+        return 'Disease classifier: healthy / no disease detected';
+      }
+      return 'Disease classifier unavailable; corn gate result used.';
+    }
+
+    if (diseaseResult.topLabel == 'no_disease_detected' ||
+        YoloDetector.isHealthyDiseaseLabel(diseaseResult.topLabel)) {
+      return 'Disease classifier: healthy / no disease detected';
+    }
+
+    final displayName = YoloDetector.diseaseLabelToDisplayName(
+          diseaseResult.topLabel,
+        ) ??
+        diseaseResult.topLabel;
+
+    return 'Disease classifier: $displayName (${(diseaseResult.topLabelConfidence * 100).toStringAsFixed(0)}%)';
+  }
+
+  String _buildDebugText() {
+    final parts = <String>[];
+    final debugInfo = analysisResult == null
+        ? null
+        : _buildCornLeafDebugInfo(analysisResult!.cornLeafInference);
+    final diseaseDebugInfo = _buildDiseaseDebugInfo(analysisResult);
+
+    if (debugInfo != null && debugInfo.isNotEmpty) {
+      parts.add(debugInfo);
+    }
+    if (diseaseDebugInfo.isNotEmpty) {
+      parts.add(diseaseDebugInfo);
+    }
+    return parts.join('\n');
   }
 
   @override
@@ -357,6 +311,7 @@ class _HomePageFEState extends State<HomePageFE>
 
     _syncLegacyPendingResults();
     unawaited(_warmAnalyzers());
+    unawaited(_warmInferenceIsolate());
   }
 
   Future<void> _syncLegacyPendingResults() async {
@@ -370,12 +325,27 @@ class _HomePageFEState extends State<HomePageFE>
   Future<void> _warmAnalyzers() async {
     try {
       await Future.wait<void>([
-        YoloDetector.instance.loadModel(),
-        CornLeafMatcher.instance.loadReferences(),
+        YoloDetector.instance.loadModel().timeout(const Duration(seconds: 4)),
+        YoloDetector.instance
+            .loadDiseaseModel()
+            .timeout(const Duration(seconds: 4)),
       ]);
       debugPrint('Analyzers warmed successfully');
     } catch (e) {
       debugPrint('Analyzer warmup failed: $e');
+    }
+  }
+
+  Future<void> _warmInferenceIsolate() async {
+    try {
+      await YoloDetector.instance.loadDiseaseModel();
+      await InferenceIsolate.instance.ensureStarted(
+        cornModelAsset: YoloDetector.cornLeafModelAssetCandidates.first,
+        diseaseModelAsset: 'assets/models/corn_disease_classifier.tflite',
+      );
+      debugPrint('Inference isolate warmed successfully');
+    } catch (e) {
+      debugPrint('Inference isolate warmup failed: $e');
     }
   }
 
@@ -493,7 +463,7 @@ class _HomePageFEState extends State<HomePageFE>
     final contentMaxWidth = isTablet ? (isLandscape ? 760.0 : 640.0) : 560.0;
     final horizontalPadding = isTablet ? (isLandscape ? 20.0 : 24.0) : 30.0;
     final topSpacing = (60 * uiScale).clamp(34.0, 60.0).toDouble();
-    final status = inferenceResult?['status'] as String?;
+    final status = analysisResult?.status;
     final colorScheme = Theme.of(context).colorScheme;
     final onSurface = colorScheme.onSurface;
     final currentUser = FirebaseAuth.instance.currentUser;
@@ -501,7 +471,7 @@ class _HomePageFEState extends State<HomePageFE>
 
     return AppLoadingOverlay(
       isLoading: _isAnalyzing,
-      message: 'Analyzing image...',
+      message: 'Analyzing image... Please wait a moment for a reliable result.',
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
@@ -598,10 +568,7 @@ class _HomePageFEState extends State<HomePageFE>
                         ImageDisplay(
                           imageFile: imageFile,
                           classLabel: _isAnalyzing ? null : (status ?? ''),
-                          confidence: inferenceResult != null
-                              ? (inferenceResult!['confidence'] as double?) ??
-                                  0.0
-                              : 0.0,
+                          confidence: analysisResult?.confidence ?? 0.0,
                           extraInfo: _buildAnalysisExtraInfo(),
                           isLoading: _isAnalyzing,
                         ),
