@@ -150,7 +150,9 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
 
     final children = <TextSpan>[];
     for (int i = 0; i < lines.length; i++) {
-      final line = lines[i];
+      // Trim leading spaces so headings match even if the multiline
+      // description string is indented in source.
+      final line = lines[i].trimLeft();
       const headerText = 'Characteristic Symptoms:';
       const conditionsHeaderText = 'Conditions for Disease Development:';
       const managementHeaderText = 'Management and Control:';
@@ -216,32 +218,99 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
     );
   }
 
+  String _normalizeDiseaseName(String name) {
+    // Normalize by lowercasing, replacing separators with spaces,
+    // removing punctuation, and collapsing whitespace.
+    var s = name.toLowerCase();
+    s = s.replaceAll('-', ' ').replaceAll('_', ' ');
+    s = s.replaceAll(RegExp(r"[^a-z0-9\s]"), '');
+    s = s.replaceAll(RegExp(r"\s+"), ' ').trim();
+    return s;
+  }
+
   String _getDiseaseDescription(String name) {
-    switch (name) {
-      case 'Corn Common Rust':
-        return '''Common Rust:\n\nCharacteristic Symptoms:\n- Pustules of common rust are large, circular to elongated with brown or cinnamon brown color.\n\nConditions for Disease Development:\n- Rust is favored by moist, cool temperatures and high humidity.\n- Hot, dry conditions typically slow or stop disease developement.\n- It is spread by the wind although leaf wetness is required for infection. Cool, moist conditions favour the disease.\n- The fungus can survive on brassica weeds, in crop debris or soil for several months, even in the absence of a host.\n\nManagement and Control:\n- Plant resistant varieties (if available).\n- Plow in old crops as soon as harvesting is completed and ensure all crop residue is decomposed before planting.\n- The disease is spread by windblown spores.\n- Apply fungicides such as difenoconazole (e.g. ScoreR, Montana®, PursueR, Bash®), azoxystrobin (e.g. Amistar®, Mirador, RobatoR), pyraclostrobin (e.g.Cabrio 25 ECR), chlorothalonil (e.g. Daconil®, Agronil®, Yoda®, Rover®, Yoda 500R, tebuconazole (e.g. Folicur 25 WPR, Orious®).\n\nReferences\nhttps://www.pioneer.com/home/site/ca/agronomy/crop-management/corn-insect-disease/common-rust-of-corn/\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
+    final normalized = _normalizeDiseaseName(name);
 
-      case 'Corn Gray Leaf Spot':
-        return '''Gray Leaf Spot:\n\nCharacteristic Symptoms:\n- Lesions begin as small, necrotic spot with or without chlorotic halo.\n- Elongated necrotic spots may grow parallel to the veins giving a rectangular appearance with straight edges.\n\nConditions for Disease Development:\n- The disease is favoured by warm temperature and high humidity.\n- Extended leaf wetness favours leaf infection.\n\nManagement and Control:\n- Use of resistant varieties, if available.\n- Crop rotate with non-host crops to reduce corn residues and disease inoculum.\n- Bury plant residues below the surface to reduce primary infection levels.\n- Apply fungicides such as pyraclostrobin+dimetomorph (e.g. Cabrio®), propiconazole(e.g. Bumper®, Tranzole ®), tebuconazole(Folicur®).\n\nReferences\nGray Leaf Spot of Corn. Crop Focus. Pioneer Hybrid. 2010.\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
+    if (normalized.contains('gray leaf spot') ||
+        normalized.contains('corn gray leaf spot') ||
+        normalized.contains('corn gray leaf') ||
+        normalized.contains('gray leaf')) {
+      return '''Gray Leaf Spot:
 
-      case 'Northern Corn Leaf Blight':
-        return '''Northern Corn Leaf Blight:\n\nCharacteristic Symptoms:\n- Long, gray-green and elliptical or cigar-shaped lesions develop first on older lower leaves.\n- Pale gray to tan lesions will be formed as the disease progresses.\n- Husks can be infected with the disease but not on ears.\n- Lesions on resistant hybrids have a yellow margin.\n- NCLB pathogen overwinters on leaves, husks, and other plant parts in debris.\n\nConditions for Disease Development:\n- Moderate temperatures, heavy dews, and frequent showers are favorable for the disease. High losses will occur with infection before silking.\n- In wet weather, black spores are produced on the lesions that are wind-blown over long distances. Secondary spread is common within and between fields.\n\nManagement and Control:\n- Use resistant varieties, if available.\n- Crop rotate with non-host to reduce corn residues and disease inoculum.\n- Apply fungicides such as pyraclostrobin+dimetomorph (e.g. Cabrio®), azoxystrobin (e.g. Amistar®) or propiconazole (e.g. Bumper®, Tranzole ®).\n\nReferences\nhttps://www.pioneer.com/home/site/us/agronomy/crop-management/corn-insec...\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT). Wise, K. 2015. Fungicide efficacy for control of corn diseases. Purdue Extension Publication BP-160-W. Purdue University, West Lafayette, Indiana.''';
+    Characteristic Symptoms:
+    - Lesions begin as small, necrotic spot with or without chlorotic halo.
+    - Elongated necrotic spots may grow parallel to the veins giving a rectangular appearance with straight edges.
 
-      case 'Southern Corn Leaf Blight':
-        return '''Southern Corn Leaf Blight:\n\nCharacteristic Symptoms:\n- Symptoms of southern corn leaf blight depends on what race of the pathogen is present.\n- Race 0 is common in sub-tropical and tropical areas.\n- Spots of Race O are tan in color with brown borders.\n- Lesions begin as small, diamond-shaped lesions and elongate within the veins to become larger and rectangular.\n- Race O's lesions remain within the leaves of the maize plant.\n- Lesion size ranges from 2 to 6 millimeters wide and 3 to 22 millimeters long.\n\nConditions for Disease Development:\n- The fungus overwinters in corn debris and on seed.\n- Wind and splashing water spread the spores rapidly in the field under ideal conditions.\n- SCLB disease is prevalent in hot and humid corn growing areas.\n- B. polaris requires slightly higher temperatures for infection than H. turcicum\n\nManagement and Control:\n- Use resistant varieties, if available.\n- Crop rotate with non-host to reduce corn residues and disease inoculum.\n- Apply fungicides such as pyraclostrobin+dimetomorph (e.g. Cabrio®), azoxystrobin (e.g. Amistar®) or propiconazole (e.g. Bumper®, Tranzole ®).\n\nReferences:\nhttps://en.wikipedia.org/wiki/Southern_corn_leaf_blight\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
+    Conditions for Disease Development:
+    - The disease is favoured by warm temperature and high humidity.
+    - Extended leaf wetness favours leaf infection.
 
-      case 'Mosaic':
-        return '''Mosaic:\n\nCharacteristic Symptoms:\n- Infected plants show mosaic pattern in the leaves consisting of broken linear stripes between the veins, necrosis or ring spots.\n- Stunting of plants will occur most often.\n\nConditions for Disease Development:\n- The disease is transmitted mechanically, by corn aphids and by seeds.\n- Johnson grass, sorghum and sugarcane are the major perennial hosts of the virus.\n\nManagement and Control:\n- Use of resistant varieties, if available.\n- Remove infected plants as early as symptoms are observed to minimize spread.\n- Use reflective mulches to minimize aphid populations.\n- Eradicate weed hosts.\n- Control aphid population by spraying insecticides such as methomyl (e.g. Lannate®, Wildkid®, Scorpio®), thiomethoxam (e.g. Actara®), acephate (e.g.Acetam®, Compete®), chlorphenapyr (e.g. Kotasu®), penthoate (Pennant®, Videx®) or thiamethoxam+chlorantraniliprole (e.g. Voliam Flexi®).\n\nReferences\nhttp://pvo.bio-mirror.cn/descr770.htm\nJohnson, H. JR., Hall, D.H, Claxton, W and Ishishaka, 1972. W. Sugarcane Mosaic Virus Tolerance in Sweetcorn. California Agriculture, October, 1972.\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
+    Management and Control:
+    - Use of resistant varieties, if available.
+    - Crop rotate with non-host crops to reduce corn residues and disease inoculum.
+    - Bury plant residues below the surface to reduce primary infection levels.
+    - Apply fungicides such as pyraclostrobin+dimetomorph (e.g. Cabrio®), propiconazole(e.g. Bumper®, Tranzole ®), tebuconazole(Folicur®).
 
-      case 'Corn Health':
-      case 'Healthy Corn Leaf':
-        return 'Healthy Corn Leaf: No disease was confidently detected by the local disease model. Continue monitoring and re-capture under better lighting if symptoms appear.';
-      case 'Not Corn Leaf':
-        return 'Not Corn Leaf: The uploaded image did not pass corn-leaf validation. Capture a clearer photo focused on a corn leaf.';
-
-      default:
-        return 'No description found for this disease.';
+    References:
+    Gray Leaf Spot of Corn. Crop Focus. Pioneer Hybrid. 2010.
+    The CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
     }
+
+    if (normalized.contains('common rust') ||
+        normalized.contains('corn common rust') ||
+        normalized.contains('rust')) {
+      return '''Common Rust:
+
+    Characteristic Symptoms:
+    - Pustules of common rust are large, circular to elongated with brown or cinnamon brown color.
+
+    Conditions for Disease Development:
+    - Rust is favored by moist, cool temperatures and high humidity.
+    - Hot, dry conditions typically slow or stop disease developement.
+    - It is spread by the wind although leaf wetness is required for infection. Cool, moist conditions favour the disease.
+    - The fungus can survive on brassica weeds, in crop debris or soil for several months, even in the absence of a host.
+
+    Management and Control:
+    - Plant resistant varieties (if available).
+    - Plow in old crops as soon as harvesting is completed and ensure all crop residue is decomposed before planting.
+    - The disease is spread by windblown spores.
+    - Apply fungicides such as difenoconazole (e.g. ScoreR, Montana®, PursueR, Bash®), azoxystrobin (e.g. Amistar®, Mirador, RobatoR), pyraclostrobin (e.g.Cabrio 25 ECR), chlorothalonil (e.g. Daconil®, Agronil®, Yoda®, Rover®, Yoda 500R, tebuconazole (e.g. Folicur 25 WPR, Orious®).
+
+    References:
+    https://www.pioneer.com/home/site/ca/agronomy/crop-management/corn-insect-disease/common-rust-of-corn/
+    The CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
+    }
+
+    if (normalized.contains('leaf blight') ||
+        normalized.contains('corn leaf blight') ||
+        normalized.contains('corn leaf blight') ||
+        normalized.contains('leaf blight')) {
+      return '''Corn Leaf Blight:\n\nCharacteristic Symptoms:\n- Small, round to oval yellow spots first appear on the leaves.\n- As the disease progresses, the spots become brown to dark brown and are often surrounded by a yellow halo.\n- Numerous spots may develop in narrow bands across the leaf blade, following the leaf veins.\n- Brown to black lesions may also develop on the leaf midrib, leaf sheath, and stalk.\n- Severe infections can reduce the green leaf area, affecting photosynthesis and plant vigor.\n\nConditions for Disease Development:\n- Warm temperatures ranging from 23°C to 30°C favor disease development.\n- Frequent rainfall, prolonged leaf wetness, and high humidity promote infection.\n- The pathogen survives in infected corn residues left in the field.\n- Spores are spread by splashing rain or irrigation water.\n- Fields with poor drainage or standing water are more susceptible to disease development.\n\nManagement and Control:\n- Plant resistant or tolerant corn varieties when available.\n- Rotate corn with non-host crops to reduce disease inoculum in the field.\n- Remove or properly manage infected crop residues after harvest.\n- Improve field drainage to minimize prolonged soil moisture and standing water.\n- Monitor fields regularly during the rainy season.\n- Apply recommended fungicides when disease pressure is high and according to local agricultural recommendations.\n\nReferences:\nThe CIMMYT Maize Program. (2003). Maize Diseases: A Guide for Field Identification (4th ed.). Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).\nWise, K., & Mueller, D. (2011). Physoderma Brown Spot of Corn. Purdue Extension, BP-98-W.\nRobertson, A. E. (2023). Physoderma Brown Spot and Stalk Rot of Corn. Iowa State University Extension and Outreach.\nCagayan Valley Research Center, Department of Agriculture. (2018). Corn Production Technology Guide. Philippines.''';
+    }
+
+    if (normalized.contains('brown spot') ||
+        normalized.contains('physoderma brown spot') ||
+        normalized.contains('corn brown spot')) {
+      return '''Brown Spot (Physoderma Brown Spot):\n\nCharacteristic Symptoms:\n- Small, round to oval yellow spots first appear on the leaves.\n- As the disease progresses, the spots become brown to dark brown and are often surrounded by a yellow halo.\n- Numerous spots may develop in narrow bands across the leaf blade, following the leaf veins.\n- Brown to black lesions may also develop on the leaf midrib, leaf sheath, and stalk.\n- Severe infections can reduce the green leaf area, affecting photosynthesis and plant vigor.\n\nConditions for Disease Development:\n- Warm temperatures ranging from 23°C to 30°C favor disease development.\n- Frequent rainfall, prolonged leaf wetness, and high humidity promote infection.\n- The pathogen survives in infected corn residues left in the field.\n- Spores are spread by splashing rain or irrigation water.\n- Fields with poor drainage or standing water are more susceptible to disease development.\n\nManagement and Control:\n- Plant resistant or tolerant corn varieties when available.\n- Rotate corn with non-host crops to reduce disease inoculum in the field.\n- Remove or properly manage infected crop residues after harvest.\n- Improve field drainage to minimize prolonged soil moisture and standing water.\n- Monitor fields regularly during the rainy season.\n- Apply recommended fungicides when disease pressure is high and according to local agricultural recommendations.\n\nReferences:\nThe CIMMYT Maize Program. (2003). Maize Diseases: A Guide for Field Identification (4th ed.). Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).\nWise, K., & Mueller, D. (2011). Physoderma Brown Spot of Corn. Purdue Extension, BP-98-W.\nRobertson, A. E. (2023). Physoderma Brown Spot and Stalk Rot of Corn. Iowa State University Extension and Outreach.\nCagayan Valley Research Center, Department of Agriculture. (2018). Corn Production Technology Guide. Philippines.''';
+    }
+
+    if (normalized.contains('downy mildew') ||
+        normalized.contains('philippine downy mildew')) {
+      return '''Downy Mildew (Philippine Downy Mildew):\n\nCharacteristic Symptoms:\n- Young leaves develop pale yellow to light green stripes running parallel to the leaf veins.\n- A white, downy fungal-like growth may appear on the underside of infected leaves during cool, humid mornings.\n- Infected leaves become narrow, distorted, and chlorotic as the disease progresses.\n- Severely infected plants are stunted and may produce little or no ears.\n- Early infection can result in excessive tillering and poor plant development, leading to significant yield loss.\n\nConditions for Disease Development:\n- Warm temperatures of 25°C to 30°C combined with high humidity favor disease development.\n- Frequent rainfall, heavy dew, and prolonged leaf wetness promote infection.\n- The pathogen survives in infected plant debris and alternate host grasses.\n- Spores are spread by wind, rain splash, and infected planting materials.\n- Disease development is most severe when infection occurs during the early growth stages of the crop.\n\nManagement and Control:\n- Plant resistant or tolerant corn varieties whenever available.\n- Use certified, disease-free seeds.\n- Remove and destroy infected plants to reduce the spread of the disease.\n- Practice crop rotation with non-host crops.\n- Control grassy weeds that may serve as alternate hosts.\n- Avoid continuous corn planting in the same field.\n- Treat seeds with recommended systemic fungicides where permitted and follow local agricultural recommendations.\n\nReferences:\nThe CIMMYT Maize Program. (2003). Maize Diseases: A Guide for Field Identification (4th ed.). Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).\nInternational Maize and Wheat Improvement Center (CIMMYT). Maize Doctor: Diagnosing Maize Problems in the Field.\nDepartment of Agriculture – Bureau of Plant Industry (Philippines). Corn Production Guide.\nCAB International (CABI). Peronosclerospora philippinensis (Philippine Downy Mildew) Datasheet.''';
+    }
+
+    if (normalized.contains('healthy corn leaf') ||
+        normalized.contains('healthy') ||
+        normalized.contains('corn health')) {
+      return 'Healthy Corn Leaf: No disease was confidently detected by the local disease model. Continue monitoring and re-capture under better lighting if symptoms appear.';
+    }
+
+    if (normalized.contains('not corn leaf') ||
+        normalized.contains('non corn leaf')) {
+      return 'Not Corn Leaf: The uploaded image did not pass corn-leaf validation. Capture a clearer photo focused on a corn leaf.';
+    }
+
+    return 'No description found for this disease.';
   }
 
   void _showPDFFormatDialog(BuildContext context) {

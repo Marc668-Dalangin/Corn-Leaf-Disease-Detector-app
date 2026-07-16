@@ -28,9 +28,14 @@ class _ClassifyScreenState extends State<ClassifyScreen> {
 
   Future<void> _initModel() async {
     final ok = await _classifier.loadModel();
-    setState(() => _status = ok
-        ? 'Model loaded'
-        : 'Model not found (place corn_leaf_classifier.tflite in assets/models)');
+    setState(() {
+      if (ok) {
+        _status = 'Model loaded';
+      } else {
+        _status = _classifier.lastError ??
+            'Model not found (place corn_leaf_classifier.tflite in assets/models)';
+      }
+    });
   }
 
   Future<ui.Image> _loadUiImage(Uint8List data) async {

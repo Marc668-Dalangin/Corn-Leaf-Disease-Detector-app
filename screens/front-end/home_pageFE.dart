@@ -19,7 +19,7 @@ import '../../main.dart';
 import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_image_store.dart';
 import '../../storage/offline_sync_service.dart';
-import '../../services/inference_isolate.dart';
+import '../../services/analysis_result_view_model.dart';
 import '../../services/yolo_detector.dart';
 
 class HomePageFE extends StatefulWidget {
@@ -88,8 +88,11 @@ class _HomePageFEState extends State<HomePageFE>
       final ImageAnalysisResult? result = await YoloDetector.instance
           .analyzeImageWithFallback(selectedImageFile, verbose: true);
 
-      final bool isAccepted = result?.isCornLeaf ?? false;
-      final String predicted = result?.status ?? 'Not Corn Leaf';
+      final bool isAccepted =
+          result != null ? AnalysisResultViewModel.isAccepted(result) : false;
+      final String predicted = result != null
+          ? AnalysisResultViewModel.resolveDisplayName(result)
+          : 'Not Corn Leaf';
       final double confidence = result?.confidence ?? 0.0;
 
       stopwatch.stop();
@@ -121,8 +124,8 @@ class _HomePageFEState extends State<HomePageFE>
           MaterialPageRoute(
             builder: (_) => AnalysisResultPageFE(
               imageFile: selectedImageFile,
+              analysisResult: result,
               diseaseName: predicted,
-              debugInfo: _buildDebugText(),
               onAnalyzedAnotherImage: _resetToHome,
               onBackToHome: _resetToHome,
               onSaveResult: () async {
@@ -212,84 +215,9 @@ class _HomePageFEState extends State<HomePageFE>
       lines.add(
         'Model label: ${analysisResult!.topLabel} (${(analysisResult!.topLabelConfidence * 100).toStringAsFixed(0)}%)',
       );
-      final cornLeafDebug =
-          _buildCornLeafDebugInfo(analysisResult!.cornLeafInference);
-      if (cornLeafDebug.isNotEmpty) {
-        lines.add(cornLeafDebug);
-      }
-      final diseaseDebug = _buildDiseaseDebugInfo(analysisResult);
-      if (diseaseDebug.isNotEmpty) {
-        lines.add(diseaseDebug);
-      }
     }
 
     return lines.isEmpty ? null : lines.join('\n');
-  }
-
-  String _buildCornLeafDebugInfo(CornLeafInference? cornResult) {
-    if (cornResult == null) {
-      return 'Corn leaf inference unavailable.';
-    }
-
-    final buffer = StringBuffer();
-    buffer.writeln(
-        'Corn gate: ${cornResult.isCornLeaf ? 'accepted' : 'rejected'}');
-    buffer.writeln(
-      'Gate confidence: ${(cornResult.cornLeafConfidence * 100).toStringAsFixed(0)}%',
-    );
-    buffer.writeln('Top label: ${cornResult.topLabel}');
-    buffer.writeln(
-      'Avg saturation: ${(cornResult.avgSaturation * 100).toStringAsFixed(1)}%',
-    );
-    buffer.writeln(
-        'Avg value: ${(cornResult.avgValue * 100).toStringAsFixed(1)}%');
-    buffer.writeln(
-        'Green ratio: ${(cornResult.greenRatio * 100).toStringAsFixed(0)}%');
-    buffer.writeln('Blur score: ${cornResult.blurScore.toStringAsFixed(3)}');
-
-    return buffer.toString().trim();
-  }
-
-  String _buildDiseaseDebugInfo(ImageAnalysisResult? analysisResult) {
-    if (analysisResult == null) {
-      return 'Inference fallback used.';
-    }
-
-    final diseaseResult = analysisResult.diseaseInference;
-    if (diseaseResult == null) {
-      if (analysisResult.isCornLeaf) {
-        return 'Disease classifier: healthy / no disease detected';
-      }
-      return 'Disease classifier unavailable; corn gate result used.';
-    }
-
-    if (diseaseResult.topLabel == 'no_disease_detected' ||
-        YoloDetector.isHealthyDiseaseLabel(diseaseResult.topLabel)) {
-      return 'Disease classifier: healthy / no disease detected';
-    }
-
-    final displayName = YoloDetector.diseaseLabelToDisplayName(
-          diseaseResult.topLabel,
-        ) ??
-        diseaseResult.topLabel;
-
-    return 'Disease classifier: $displayName (${(diseaseResult.topLabelConfidence * 100).toStringAsFixed(0)}%)';
-  }
-
-  String _buildDebugText() {
-    final parts = <String>[];
-    final debugInfo = analysisResult == null
-        ? null
-        : _buildCornLeafDebugInfo(analysisResult!.cornLeafInference);
-    final diseaseDebugInfo = _buildDiseaseDebugInfo(analysisResult);
-
-    if (debugInfo != null && debugInfo.isNotEmpty) {
-      parts.add(debugInfo);
-    }
-    if (diseaseDebugInfo.isNotEmpty) {
-      parts.add(diseaseDebugInfo);
-    }
-    return parts.join('\n');
   }
 
   @override
@@ -311,7 +239,6 @@ class _HomePageFEState extends State<HomePageFE>
 
     _syncLegacyPendingResults();
     unawaited(_warmAnalyzers());
-    unawaited(_warmInferenceIsolate());
   }
 
   Future<void> _syncLegacyPendingResults() async {
@@ -324,28 +251,12 @@ class _HomePageFEState extends State<HomePageFE>
 
   Future<void> _warmAnalyzers() async {
     try {
-      await Future.wait<void>([
-        YoloDetector.instance.loadModel().timeout(const Duration(seconds: 4)),
-        YoloDetector.instance
-            .loadDiseaseModel()
-            .timeout(const Duration(seconds: 4)),
-      ]);
+      await YoloDetector.instance
+          .loadModel()
+          .timeout(const Duration(seconds: 4));
       debugPrint('Analyzers warmed successfully');
     } catch (e) {
       debugPrint('Analyzer warmup failed: $e');
-    }
-  }
-
-  Future<void> _warmInferenceIsolate() async {
-    try {
-      await YoloDetector.instance.loadDiseaseModel();
-      await InferenceIsolate.instance.ensureStarted(
-        cornModelAsset: YoloDetector.cornLeafModelAssetCandidates.first,
-        diseaseModelAsset: 'assets/models/corn_disease_classifier.tflite',
-      );
-      debugPrint('Inference isolate warmed successfully');
-    } catch (e) {
-      debugPrint('Inference isolate warmup failed: $e');
     }
   }
 
@@ -689,9 +600,9 @@ class _HomePageFEState extends State<HomePageFE>
                               const Spacer(),
                               const Divider(height: 1),
                               ListTile(
-                                leading: const Icon(Icons.person),
+                                leading: const Icon(Icons.settings),
                                 title: Text(
-                                  "Profile",
+                                  "Settings",
                                   style: TextStyle(
                                     color: onSurface,
                                     fontWeight: FontWeight.w600,
@@ -720,16 +631,19 @@ class _HomePageFEState extends State<HomePageFE>
                                 },
                               ),
                               ListTile(
-                                leading: const Icon(Icons.dark_mode),
+                                leading: const Icon(Icons.delete),
                                 title: Text(
-                                  "Theme",
+                                  "Trash",
                                   style: TextStyle(
                                     color: onSurface,
                                     fontWeight: FontWeight.w600,
                                     fontSize: 15,
                                   ),
                                 ),
-                                onTap: _showThemeDialog,
+                                onTap: () {
+                                  Navigator.of(context).pushNamed('/trash');
+                                  _closeDrawer();
+                                },
                               ),
                               const SizedBox(height: 6),
                               ListTile(

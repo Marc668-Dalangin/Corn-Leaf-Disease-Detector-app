@@ -103,7 +103,17 @@ class OfflineAnalysisStorage {
 
   Future<List<OfflineAnalysisRecord>> getByUid({required String uid}) async {
     final records = await _readAll();
-    final filtered = records.where((r) => r.uid == uid).toList();
+    final filtered =
+        records.where((r) => r.uid == uid && r.status != 'deleted').toList();
+    filtered.sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
+    return filtered;
+  }
+
+  Future<List<OfflineAnalysisRecord>> getTrashByUid(
+      {required String uid}) async {
+    final records = await _readAll();
+    final filtered =
+        records.where((r) => r.uid == uid && r.status == 'deleted').toList();
     filtered.sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
     return filtered;
   }
@@ -141,10 +151,43 @@ class OfflineAnalysisStorage {
     await _writeAll(records);
   }
 
+  Future<void> moveToTrash(int id) async {
+    final records = await _readAll();
+    final idx = records.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    records[idx] = records[idx].copyWith(status: 'deleted');
+    await _writeAll(records);
+  }
+
+  Future<void> moveManyToTrash(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final records = await _readAll();
+    for (var i = 0; i < records.length; i++) {
+      if (ids.contains(records[i].id)) {
+        records[i] = records[i].copyWith(status: 'deleted');
+      }
+    }
+    await _writeAll(records);
+  }
+
   Future<void> delete(int id) async {
     final records = await _readAll();
     records.removeWhere((r) => r.id == id);
     await _writeAll(records);
+  }
+
+  Future<void> deleteMany(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final records = await _readAll();
+    records.removeWhere((r) => ids.contains(r.id));
+    await _writeAll(records);
+  }
+
+  Future<void> deleteTrashForUid(String uid) async {
+    final records = await _readAll();
+    final filtered =
+        records.where((r) => !(r.uid == uid && r.status == 'deleted')).toList();
+    await _writeAll(filtered);
   }
 
   Future<void> deleteSyncedForUid(String uid) async {

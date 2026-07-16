@@ -2,18 +2,19 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-
 import 'yolo_detector.dart';
 
 class Classifier {
-  /// Load underlying models used by the detector pipeline.
+  String? lastError;
+
   Future<bool> loadModel({String? modelPath}) async {
-    return await YoloDetector.instance.loadModel();
+    final loaded = await YoloDetector.instance.loadModel();
+    lastError = YoloDetector.instance.lastLoadError;
+    return loaded;
   }
 
-  /// Predict using the full YoloDetector pipeline. Converts a `ui.Image`
-  /// to a temporary file and delegates to `YoloDetector.analyzeImage`.
-  Future<Map<String, dynamic>> predict(ui.Image image) async {
+  Future<Map<String, dynamic>> predict(ui.Image image,
+      {bool verbose = false}) async {
     final bytes = await _getBytesFromImage(image);
 
     final tmp = File(
@@ -21,10 +22,13 @@ class Classifier {
     await tmp.writeAsBytes(bytes, flush: true);
 
     try {
-      final result = await YoloDetector.instance.analyzeImage(tmp);
+      final result =
+          await YoloDetector.instance.analyzeImage(tmp, verbose: verbose);
       if (result == null) {
+        final errorLabel =
+            lastError ?? YoloDetector.instance.lastLoadError ?? 'Not Corn Leaf';
         return {
-          'label': 'Not Corn Leaf',
+          'label': errorLabel,
           'score': 0.0,
           'scores': [0.0, 1.0],
         };

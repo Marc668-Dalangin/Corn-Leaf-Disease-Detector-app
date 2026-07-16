@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:io';
 import 'dart:developer' as developer;
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
@@ -117,8 +116,10 @@ class InferenceIsolate {
                 ..threads = Platform.isAndroid ? 2 : 1;
               cornInterpreter =
                   Interpreter.fromBuffer(cornModel, options: options);
+              print('Interpreter created successfully');
               print('[InferenceIsolate] Loaded corn model bytes');
             } catch (e, st) {
+              print('Interpreter creation failed');
               print(
                   '[InferenceIsolate] Failed to load corn model $cornModel: $e');
               developer.log('cornModelLoad', error: e, stackTrace: st);
@@ -131,8 +132,10 @@ class InferenceIsolate {
                 ..threads = Platform.isAndroid ? 2 : 1;
               diseaseInterpreter =
                   Interpreter.fromBuffer(diseaseModel, options: options);
+              print('Interpreter created successfully');
               print('[InferenceIsolate] Loaded disease model bytes');
             } catch (e, st) {
+              print('Interpreter creation failed');
               print(
                   '[InferenceIsolate] Failed to load disease model $diseaseModel: $e');
               developer.log('diseaseModelLoad', error: e, stackTrace: st);
@@ -151,13 +154,20 @@ class InferenceIsolate {
           final outputs = <List<double>>[];
           for (final input in inputs) {
             try {
+              final inputTensor = interpreter.getInputTensor(0);
               final outputTensor = interpreter.getOutputTensor(0);
+              print('Input tensor shape: ${inputTensor.shape}');
+              print('Output tensor shape: ${outputTensor.shape}');
               final outSize =
                   outputTensor.shape.isNotEmpty ? outputTensor.shape.last : 1;
               final output = List.generate(
                   1, (_) => List<double>.filled(outSize, 0.0, growable: false),
                   growable: false);
               interpreter.run([input], output);
+              final rawOutput = output.isNotEmpty && output[0].isNotEmpty
+                  ? output[0]
+                  : <double>[];
+              print('Raw output: $rawOutput');
               final scores = output.isNotEmpty && output[0].isNotEmpty
                   ? output[0].map((v) => v.toDouble()).toList(growable: false)
                   : <double>[];

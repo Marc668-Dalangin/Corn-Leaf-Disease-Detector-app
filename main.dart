@@ -11,6 +11,7 @@ import 'storage/app_settings_storage.dart';
 import 'widgets/app_loading_overlay.dart';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
+import 'debug/run_inference_debug.dart';
 
 Future<void> _activateAppCheck() async {
   if (kDebugMode) {
@@ -31,6 +32,11 @@ void main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   await _activateAppCheck();
+
+  // In debug builds run an automated on-device inference check and print
+  // detailed per-image debug output to the device log.
+  // Start the debug runner (do not await) so app continues to initialize.
+  runInferenceDebug();
 
   runApp(const App());
 }

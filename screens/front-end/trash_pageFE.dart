@@ -1,0 +1,415 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../../storage/offline_analysis_storage.dart';
+import '../../storage/offline_analysis_storage_model.dart';
+
+class TrashPageFE extends StatefulWidget {
+  const TrashPageFE({super.key});
+
+  @override
+  State<TrashPageFE> createState() => _TrashPageFEState();
+}
+
+class _TrashPageFEState extends State<TrashPageFE> {
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final Set<int> _selectedIds = <int>{};
+  bool _isSelectionMode = false;
+  bool _isLoading = true;
+  List<OfflineAnalysisRecord> _trashItems = <OfflineAnalysisRecord>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTrashItems();
+  }
+
+  Future<void> _loadTrashItems() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      if (!mounted) return;
+      setState(() {
+        _trashItems = <OfflineAnalysisRecord>[];
+        _isLoading = false;
+      });
+      return;
+    }
+
+    try {
+      final items =
+          await OfflineAnalysisStorage.instance.getTrashByUid(uid: user.uid);
+      if (!mounted) return;
+      setState(() {
+        _trashItems = items;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _trashItems = <OfflineAnalysisRecord>[];
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _refreshTrash() async {
+    setState(() => _isLoading = true);
+    await _loadTrashItems();
+  }
+
+  void _toggleSelectionMode() {
+    setState(() {
+      _isSelectionMode = !_isSelectionMode;
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleSelectAll() {
+    setState(() {
+      if (_selectedIds.length == _trashItems.length) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds.addAll(_trashItems.map((item) => item.id));
+      }
+    });
+  }
+
+  Future<void> _deletePermanently(List<int> ids) async {
+    if (ids.isEmpty) return;
+
+    try {
+      await OfflineAnalysisStorage.instance.deleteMany(ids);
+      if (!mounted) return;
+      setState(() {
+        _trashItems.removeWhere((item) => ids.contains(item.id));
+        _selectedIds.clear();
+        _isSelectionMode = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ids.length == 1
+                ? 'Item permanently deleted'
+                : 'Selected items permanently deleted',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to delete items: $error')),
+      );
+    }
+  }
+
+  Future<void> _emptyTrash() async {
+    final user = _auth.currentUser;
+    if (user == null || _trashItems.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Empty Trash'),
+        content: const Text('Remove all trashed items permanently?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('No'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await OfflineAnalysisStorage.instance.deleteTrashForUid(user.uid);
+      if (!mounted) return;
+      setState(() {
+        _trashItems.clear();
+        _selectedIds.clear();
+        _isSelectionMode = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Trash emptied successfully')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to empty trash: $error')),
+      );
+    }
+  }
+
+  Future<void> _confirmPermanentDelete(List<int> ids) async {
+    if (ids.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Permanent Delete'),
+        content: Text(
+          ids.length == 1
+              ? 'Permanently delete this item?'
+              : 'Permanently delete ${ids.length} selected items?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('No'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await _deletePermanently(ids);
+    }
+  }
+
+  String _formatDateTime(DateTime dateTime) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final dateToCheck = DateTime(dateTime.year, dateTime.month, dateTime.day);
+
+    String dayPart;
+    if (dateToCheck == today) {
+      dayPart = 'Today';
+    } else if (dateToCheck == yesterday) {
+      dayPart = 'Yesterday';
+    } else {
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec'
+      ];
+      dayPart =
+          '${months[dateTime.month - 1]} ${dateTime.day}, ${dateTime.year}';
+    }
+
+    final hour = dateTime.hour % 12 == 0 ? 12 : dateTime.hour % 12;
+    final minute = dateTime.minute.toString().padLeft(2, '0');
+    final period = dateTime.hour < 12 ? 'AM' : 'PM';
+
+    return '$dayPart - $hour:$minute $period';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Trash'),
+        actions: [
+          TextButton(
+            onPressed: _trashItems.isEmpty ? null : _emptyTrash,
+            child: const Text(
+              'Empty trash now',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _trashItems.isEmpty
+              ? Center(
+                  child: Text(
+                    'Trash is empty',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 16,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Trash',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: _toggleSelectionMode,
+                            icon: Icon(
+                              _isSelectionMode
+                                  ? Icons.close
+                                  : Icons.checklist_outlined,
+                            ),
+                            label: Text(
+                              _isSelectionMode
+                                  ? 'Cancel'
+                                  : 'Select to delete permanently',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_isSelectionMode)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                        child: Row(
+                          children: [
+                            Row(
+                              children: [
+                                Checkbox(
+                                  value:
+                                      _selectedIds.length == _trashItems.length,
+                                  onChanged: (_) => _toggleSelectAll(),
+                                ),
+                                const Text('Select all'),
+                              ],
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              tooltip: 'Delete selected permanently',
+                              onPressed: _selectedIds.isEmpty
+                                  ? null
+                                  : () => _confirmPermanentDelete(
+                                        _selectedIds.toList(),
+                                      ),
+                              icon: const Icon(
+                                Icons.delete_forever,
+                                color: Colors.red,
+                                size: 20,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: _trashItems.length,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        itemBuilder: (context, index) {
+                          final item = _trashItems[index];
+                          final formattedDate = _formatDateTime(
+                            DateTime.fromMillisecondsSinceEpoch(
+                                item.createdAtMs),
+                          );
+                          final isSelected = _selectedIds.contains(item.id);
+
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 8,
+                            ),
+                            child: Card(
+                              elevation: 1,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                leading: _isSelectionMode
+                                    ? Checkbox(
+                                        value: isSelected,
+                                        onChanged: (_) {
+                                          setState(() {
+                                            if (isSelected) {
+                                              _selectedIds.remove(item.id);
+                                            } else {
+                                              _selectedIds.add(item.id);
+                                            }
+                                          });
+                                        },
+                                      )
+                                    : Container(
+                                        width: 50,
+                                        height: 50,
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF3BA745),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        child: const Icon(
+                                          Icons.delete,
+                                          color: Colors.white,
+                                          size: 28,
+                                        ),
+                                      ),
+                                title: Text(
+                                  item.diseaseName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                subtitle: Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    formattedDate,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.color
+                                          ?.withOpacity(0.75),
+                                    ),
+                                  ),
+                                ),
+                                trailing: _isSelectionMode
+                                    ? null
+                                    : IconButton(
+                                        icon: const Icon(
+                                          Icons.delete_forever,
+                                          color: Colors.red,
+                                          size: 20,
+                                        ),
+                                        onPressed: () =>
+                                            _confirmPermanentDelete(
+                                          [item.id],
+                                        ),
+                                      ),
+                                onTap: _isSelectionMode
+                                    ? () {
+                                        setState(() {
+                                          if (isSelected) {
+                                            _selectedIds.remove(item.id);
+                                          } else {
+                                            _selectedIds.add(item.id);
+                                          }
+                                        });
+                                      }
+                                    : null,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+    );
+  }
+}
