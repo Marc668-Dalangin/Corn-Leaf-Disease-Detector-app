@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'pdf_viewer_page.dart';
 import '../services/pdf_service.dart';
 import '../widgets/app_loading_overlay.dart';
 
@@ -324,7 +325,7 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
             TextButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
-                _savePDF(context, isShortFormat: false);
+                _savePDF(isShortFormat: true);
               },
               child: const Text('Yes'),
             ),
@@ -338,9 +339,8 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
     );
   }
 
-  Future<void> _savePDF(BuildContext context,
-      {required bool isShortFormat}) async {
-    if (!context.mounted) return;
+  Future<void> _savePDF({required bool isShortFormat}) async {
+    if (!mounted) return;
 
     setState(() {
       _isSavingPdf = true;
@@ -356,18 +356,25 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
         isShortFormat: isShortFormat,
       );
 
-      if (!context.mounted) return;
+      if (!mounted) return;
       setState(() {
         _isSavingPdf = false;
       });
 
-      if (success) {
-        if (!context.mounted) return;
+      if (success != null) {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('PDF saved successfully!'),
-            duration: const Duration(seconds: 3),
+            content: const Text('PDF saved successfully!'),
+            duration: const Duration(seconds: 5),
             backgroundColor: Colors.green,
+            action: SnackBarAction(
+              label: 'View',
+              textColor: Colors.white,
+              onPressed: () async {
+                await _openPdfFile(success);
+              },
+            ),
           ),
         );
       }
@@ -385,5 +392,27 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
         ),
       );
     }
+  }
+
+  Future<void> _openPdfFile(String filePath) async {
+    final file = File(filePath);
+    if (!await file.exists()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PDF file not found.'),
+          duration: Duration(seconds: 3),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PdfViewerPage(filePath: filePath),
+      ),
+    );
   }
 }

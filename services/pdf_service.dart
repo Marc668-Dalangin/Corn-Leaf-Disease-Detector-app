@@ -8,7 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 class PDFService {
-  static Future<bool> generateAndSavePDF({
+  static Future<String?> generateAndSavePDF({
     required String diseaseName,
     required String diseaseDescription,
     String? imagePath,
@@ -36,80 +36,38 @@ class PDFService {
       final margins = isShortFormat ? 25.0 : 25.0;
 
       pdf.addPage(
-        pw.MultiPage(
-          pageFormat: pageFormat,
-          margin: pw.EdgeInsets.all(margins),
-          maxPages: 500,
-          build: (pw.Context context) {
-            return <pw.Widget>[
-              pw.Container(
-                width: double.infinity,
-                padding: pw.EdgeInsets.all(10),
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.green700, width: 2),
-                  borderRadius: pw.BorderRadius.circular(5),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'Disease Detection Report',
-                      style: pw.TextStyle(
-                        fontSize: isShortFormat ? 14 : 18,
-                        fontWeight: pw.FontWeight.bold,
-                        color: PdfColors.green700,
+        isShortFormat
+            ? pw.Page(
+                pageFormat: pageFormat,
+                margin: pw.EdgeInsets.all(margins),
+                build: (pw.Context context) {
+                  return pw.Container(
+                    width: double.infinity,
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: _buildReportContent(
+                        imageProvider: imageProvider,
+                        diseaseDescription: diseaseDescription,
+                        isShortFormat: isShortFormat,
+                        formattedDate: formattedDate,
                       ),
                     ),
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Generated: $formattedDate',
-                      style: pw.TextStyle(
-                        fontSize: isShortFormat ? 9 : 11,
-                        color: PdfColors.grey700,
-                      ),
-                    ),
-                  ],
-                ),
+                  );
+                },
+              )
+            : pw.MultiPage(
+                pageFormat: pageFormat,
+                margin: pw.EdgeInsets.all(margins),
+                maxPages: 500,
+                build: (pw.Context context) {
+                  return _buildReportContent(
+                    imageProvider: imageProvider,
+                    diseaseDescription: diseaseDescription,
+                    isShortFormat: isShortFormat,
+                    formattedDate: formattedDate,
+                  );
+                },
               ),
-              pw.SizedBox(height: isShortFormat ? 10 : 15),
-              if (imageProvider != null) ...[
-                pw.Text(
-                  'Disease Image:',
-                  style: pw.TextStyle(
-                    fontSize: isShortFormat ? 11 : 13,
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.black,
-                  ),
-                ),
-                pw.SizedBox(height: 8),
-                pw.SizedBox(
-                  height: isShortFormat ? 120 : 170,
-                  width: double.infinity,
-                  child: pw.FittedBox(
-                    fit: pw.BoxFit.contain,
-                    child: pw.Image(imageProvider),
-                  ),
-                ),
-                pw.SizedBox(height: isShortFormat ? 8 : 12),
-                pw.Divider(color: PdfColors.grey300),
-                pw.SizedBox(height: isShortFormat ? 8 : 12),
-              ],
-              pw.Text(
-                'Disease Description:',
-                style: pw.TextStyle(
-                  fontSize: isShortFormat ? 11 : 13,
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.black,
-                ),
-              ),
-              pw.SizedBox(height: 8),
-              ..._buildDescriptionWidgets(
-                _cleanDescription(diseaseDescription, isShortFormat),
-                isShortFormat: isShortFormat,
-              ),
-            ];
-          },
-        ),
       );
 
       final output = await _getDownloadPath();
@@ -128,7 +86,7 @@ class PDFService {
 
       await file.writeAsBytes(await pdf.save());
 
-      return true;
+      return file.path;
     } catch (e) {
       rethrow;
     }
@@ -162,80 +120,38 @@ class PDFService {
       final margins = isShortFormat ? 25.0 : 25.0;
 
       pdf.addPage(
-        pw.MultiPage(
-          pageFormat: pageFormat,
-          margin: pw.EdgeInsets.all(margins),
-          maxPages: 500,
-          build: (pw.Context context) {
-            return <pw.Widget>[
-              pw.Container(
-                width: double.infinity,
-                padding: pw.EdgeInsets.all(10),
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.green700, width: 2),
-                  borderRadius: pw.BorderRadius.circular(5),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'Disease Detection Report',
-                      style: pw.TextStyle(
-                        fontSize: isShortFormat ? 14 : 18,
-                        fontWeight: pw.FontWeight.bold,
-                        color: PdfColors.green700,
+        isShortFormat
+            ? pw.Page(
+                pageFormat: pageFormat,
+                margin: pw.EdgeInsets.all(margins),
+                build: (pw.Context context) {
+                  return pw.Container(
+                    width: double.infinity,
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: _buildReportContent(
+                        imageProvider: imageProvider,
+                        diseaseDescription: diseaseDescription,
+                        isShortFormat: isShortFormat,
+                        formattedDate: formattedDate,
                       ),
                     ),
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Generated: $formattedDate',
-                      style: pw.TextStyle(
-                        fontSize: isShortFormat ? 9 : 11,
-                        color: PdfColors.grey700,
-                      ),
-                    ),
-                  ],
-                ),
+                  );
+                },
+              )
+            : pw.MultiPage(
+                pageFormat: pageFormat,
+                margin: pw.EdgeInsets.all(margins),
+                maxPages: 500,
+                build: (pw.Context context) {
+                  return _buildReportContent(
+                    imageProvider: imageProvider,
+                    diseaseDescription: diseaseDescription,
+                    isShortFormat: isShortFormat,
+                    formattedDate: formattedDate,
+                  );
+                },
               ),
-              pw.SizedBox(height: isShortFormat ? 10 : 15),
-              if (imageProvider != null) ...[
-                pw.Text(
-                  'Disease Image:',
-                  style: pw.TextStyle(
-                    fontSize: isShortFormat ? 11 : 13,
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.black,
-                  ),
-                ),
-                pw.SizedBox(height: 8),
-                pw.SizedBox(
-                  height: isShortFormat ? 120 : 170,
-                  width: double.infinity,
-                  child: pw.FittedBox(
-                    fit: pw.BoxFit.contain,
-                    child: pw.Image(imageProvider),
-                  ),
-                ),
-                pw.SizedBox(height: isShortFormat ? 8 : 12),
-                pw.Divider(color: PdfColors.grey300),
-                pw.SizedBox(height: isShortFormat ? 8 : 12),
-              ],
-              pw.Text(
-                'Disease Description:',
-                style: pw.TextStyle(
-                  fontSize: isShortFormat ? 11 : 13,
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.black,
-                ),
-              ),
-              pw.SizedBox(height: 8),
-              ..._buildDescriptionWidgets(
-                _cleanDescription(diseaseDescription, isShortFormat),
-                isShortFormat: isShortFormat,
-              ),
-            ];
-          },
-        ),
       );
 
       await Printing.layoutPdf(
@@ -351,6 +267,81 @@ class PDFService {
       }
     }
     return chunks.where((c) => c.isNotEmpty).toList();
+  }
+
+  static List<pw.Widget> _buildReportContent({
+    required pw.ImageProvider? imageProvider,
+    required String diseaseDescription,
+    required bool isShortFormat,
+    required String formattedDate,
+  }) {
+    return [
+      pw.Container(
+        width: double.infinity,
+        padding: pw.EdgeInsets.all(10),
+        decoration: pw.BoxDecoration(
+          border: pw.Border.all(color: PdfColors.green700, width: 2),
+          borderRadius: pw.BorderRadius.circular(5),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              'Disease Detection Report',
+              style: pw.TextStyle(
+                fontSize: isShortFormat ? 14 : 18,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.green700,
+              ),
+            ),
+            pw.SizedBox(height: 5),
+            pw.Text(
+              'Generated: $formattedDate',
+              style: pw.TextStyle(
+                fontSize: isShortFormat ? 9 : 11,
+                color: PdfColors.grey700,
+              ),
+            ),
+          ],
+        ),
+      ),
+      pw.SizedBox(height: isShortFormat ? 10 : 15),
+      if (imageProvider != null) ...[
+        pw.Text(
+          'Disease Image:',
+          style: pw.TextStyle(
+            fontSize: isShortFormat ? 11 : 13,
+            fontWeight: pw.FontWeight.bold,
+            color: PdfColors.black,
+          ),
+        ),
+        pw.SizedBox(height: 8),
+        pw.SizedBox(
+          height: isShortFormat ? 120 : 170,
+          width: double.infinity,
+          child: pw.FittedBox(
+            fit: pw.BoxFit.contain,
+            child: pw.Image(imageProvider),
+          ),
+        ),
+        pw.SizedBox(height: isShortFormat ? 8 : 12),
+        pw.Divider(color: PdfColors.grey300),
+        pw.SizedBox(height: isShortFormat ? 8 : 12),
+      ],
+      pw.Text(
+        'Disease Description:',
+        style: pw.TextStyle(
+          fontSize: isShortFormat ? 11 : 13,
+          fontWeight: pw.FontWeight.bold,
+          color: PdfColors.black,
+        ),
+      ),
+      pw.SizedBox(height: 8),
+      ..._buildDescriptionWidgets(
+        _cleanDescription(diseaseDescription, isShortFormat),
+        isShortFormat: isShortFormat,
+      ),
+    ];
   }
 
   static Future<String> _getDownloadPath() async {

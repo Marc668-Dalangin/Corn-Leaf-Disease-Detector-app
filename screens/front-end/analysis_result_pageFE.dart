@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../home_page.dart';
+import '../pdf_viewer_page.dart';
 import '../../services/pdf_service.dart';
 import '../../widgets/app_loading_overlay.dart';
 import '../../services/analysis_result_view_model.dart';
@@ -421,7 +422,7 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
 
   String _getDiseaseDescription(String name) {
     // Normalize similar to other description provider to match various label formats.
-    String _normalize(String s) {
+    String normalize(String s) {
       var v = s.toLowerCase();
       v = v.replaceAll('-', ' ').replaceAll('_', ' ');
       v = v.replaceAll(RegExp(r'[^a-z0-9\s]'), '');
@@ -429,7 +430,7 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
       return v;
     }
 
-    final normalized = _normalize(name);
+    final normalized = normalize(name);
 
     if (normalized.contains('gray leaf spot') ||
         normalized.contains('corn gray leaf') ||
@@ -461,6 +462,28 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     }
   }
 
+  Future<void> _openPdfFile(String filePath) async {
+    final file = File(filePath);
+    if (!await file.exists()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PDF file not found.'),
+          duration: Duration(seconds: 3),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PdfViewerPage(filePath: filePath),
+      ),
+    );
+  }
+
   void _showPDFFormatDialog(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -472,7 +495,7 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
             TextButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
-                _savePDF(context, isShortFormat: false);
+                _savePDF(isShortFormat: true);
               },
               child: const Text('Yes'),
             ),
@@ -486,8 +509,7 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     );
   }
 
-  Future<void> _savePDF(BuildContext context,
-      {required bool isShortFormat}) async {
+  Future<void> _savePDF({required bool isShortFormat}) async {
     if (!context.mounted) return;
 
     setState(() {
@@ -505,18 +527,25 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
         isShortFormat: isShortFormat,
       );
 
-      if (!context.mounted) return;
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
 
-      if (success) {
-        if (!context.mounted) return;
+      if (success != null) {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('PDF saved successfully!'),
-            duration: Duration(seconds: 3),
+          SnackBar(
+            content: const Text('PDF saved successfully!'),
+            duration: const Duration(seconds: 5),
             backgroundColor: Colors.green,
+            action: SnackBarAction(
+              label: 'View',
+              textColor: Colors.white,
+              onPressed: () async {
+                await _openPdfFile(success);
+              },
+            ),
           ),
         );
       }
