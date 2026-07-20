@@ -107,7 +107,7 @@ class _NotificationPreferencesPageFEState
                         ),
                         SizedBox(height: 12 * uiScale),
                         Text(
-                          'This is a local preference UI (no push notifications implemented in this prototype).',
+                          'Daily reminder to check your corn plants for possible leaf diseases.',
                           style: TextStyle(
                             color: secondaryTextColor,
                             fontWeight: FontWeight.w600,

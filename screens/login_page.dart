@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'home_page.dart';
 import 'register_page.dart';
 import 'front-end/login_pageFE.dart';
@@ -74,6 +75,22 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
+    final connectivityResult = await Connectivity().checkConnectivity();
+    final isOnline = connectivityResult.any(
+      (result) =>
+          result == ConnectivityResult.wifi ||
+          result == ConnectivityResult.mobile ||
+          result == ConnectivityResult.ethernet,
+    );
+
+    if (!isOnline) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Connect to the internet first.')),
+      );
+      return;
+    }
+
     setState(() {
       _isLoggingIn = true;
     });
@@ -83,7 +100,7 @@ class _LoginPageState extends State<LoginPage> {
       if (loginEmail == null) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Username not found.')),
+          const SnackBar(content: Text('Incorrect username or password')),
         );
         return;
       }
@@ -103,7 +120,7 @@ class _LoginPageState extends State<LoginPage> {
 
       final message = e.code == 'permission-denied'
           ? 'Username login is blocked by Firestore rules. Allow read access for username lookup.'
-          : 'Login Failed';
+          : 'Incorrect username or password';
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
@@ -111,7 +128,7 @@ class _LoginPageState extends State<LoginPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Login Failed")),
+        const SnackBar(content: Text('Incorrect username or password')),
       );
     } finally {
       if (mounted) {

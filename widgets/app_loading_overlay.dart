@@ -89,6 +89,7 @@ class _LoadingCard extends StatelessWidget {
           fontFamily: 'serif',
           letterSpacing: 0.2,
           height: 1.2,
+          decoration: TextDecoration.none,
         ),
       ),
     );
