@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -9,6 +11,9 @@ import 'firebase_options.dart';
 import 'screens/front-end/profile_and_settings_routes.dart';
 import 'storage/app_settings_storage.dart';
 import 'widgets/app_loading_overlay.dart';
+import 'features/legal/consent_service.dart';
+import 'features/legal/user_consent_page.dart';
+import 'storage/offline_sync_service.dart';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'debug/run_inference_debug.dart';
@@ -32,6 +37,7 @@ void main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   await _activateAppCheck();
+  unawaited(OfflineSyncService.instance.startAutoSync());
 
   // In debug builds run an automated on-device inference check and print
   // detailed per-image debug output to the device log.
@@ -110,14 +116,40 @@ class _AppState extends State<App> {
   }
 }
 
-class AuthWrapper extends StatelessWidget {
+class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
+
+  @override
+  State<AuthWrapper> createState() => _AuthWrapperState();
+}
+
+class _AuthWrapperState extends State<AuthWrapper> {
+  bool _hasCheckedConsent = false;
+  bool _hasAcceptedConsent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadConsentStatus();
+  }
+
+  Future<void> _loadConsentStatus() async {
+    final accepted = await ConsentService.instance.hasAcceptedConsent();
+    if (!mounted) return;
+    setState(() {
+      _hasAcceptedConsent = accepted;
+      _hasCheckedConsent = true;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
+        if (!_hasCheckedConsent) {
+          return const AppLoadingScreen(message: 'Checking session...');
+        }
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const AppLoadingScreen(message: 'Checking session...');
         }
@@ -129,7 +161,10 @@ class AuthWrapper extends StatelessWidget {
         if (snapshot.hasData) {
           return const HomePage();
         }
-        return const WelcomeChoicePage();
+        if (_hasAcceptedConsent) {
+          return const WelcomeChoicePage();
+        }
+        return const UserConsentPage();
       },
     );
   }

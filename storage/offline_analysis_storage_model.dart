@@ -8,6 +8,8 @@ class OfflineAnalysisRecord {
     required this.status,
     required this.createdAtMs,
     this.errorMessage,
+    this.syncStatus = 'pending',
+    this.firestoreDocId,
   });
 
   final int id;
@@ -18,6 +20,8 @@ class OfflineAnalysisRecord {
   final String status;
   final int createdAtMs;
   final String? errorMessage;
+  final String syncStatus;
+  final String? firestoreDocId;
 
   OfflineAnalysisRecord copyWith({
     int? id,
@@ -28,6 +32,8 @@ class OfflineAnalysisRecord {
     String? status,
     int? createdAtMs,
     String? errorMessage,
+    String? syncStatus,
+    String? firestoreDocId,
   }) {
     return OfflineAnalysisRecord(
       id: id ?? this.id,
@@ -37,7 +43,9 @@ class OfflineAnalysisRecord {
       localImagePath: localImagePath ?? this.localImagePath,
       status: status ?? this.status,
       createdAtMs: createdAtMs ?? this.createdAtMs,
-      errorMessage: errorMessage,
+      errorMessage: errorMessage ?? this.errorMessage,
+      syncStatus: syncStatus ?? this.syncStatus,
+      firestoreDocId: firestoreDocId ?? this.firestoreDocId,
     );
   }
 
@@ -50,6 +58,8 @@ class OfflineAnalysisRecord {
         'status': status,
         'createdAtMs': createdAtMs,
         'errorMessage': errorMessage,
+        'syncStatus': syncStatus,
+        'firestoreDocId': firestoreDocId,
       };
 
   factory OfflineAnalysisRecord.fromJson(Map<String, dynamic> json) {
@@ -62,6 +72,8 @@ class OfflineAnalysisRecord {
       status: json['status'] as String,
       createdAtMs: (json['createdAtMs'] as num).toInt(),
       errorMessage: json['errorMessage'] as String?,
+      syncStatus: json['syncStatus'] as String? ?? 'pending',
+      firestoreDocId: json['firestoreDocId'] as String?,
     );
   }
 }

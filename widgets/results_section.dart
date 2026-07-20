@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../screens/analysis_description_page.dart';
 import '../storage/offline_analysis_storage.dart';
 import '../storage/offline_analysis_storage_model.dart';
+import '../storage/offline_sync_service.dart';
 
 class ResultsSection extends StatefulWidget {
   const ResultsSection({super.key});
@@ -101,7 +102,7 @@ class _ResultsSectionState extends State<ResultsSection> {
     if (ids.isEmpty) return;
 
     try {
-      await OfflineAnalysisStorage.instance.moveManyToTrash(ids);
+      await OfflineSyncService.instance.moveRecordsToTrash(ids);
       if (!mounted) return;
       setState(() {
         _results.removeWhere((item) => ids.contains(item.id));

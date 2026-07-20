@@ -94,6 +94,7 @@ class OfflineAnalysisStorage {
       localImagePath: localImagePath,
       status: 'pending',
       createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      syncStatus: 'pending',
     );
 
     records.insert(0, rec);
@@ -159,6 +160,22 @@ class OfflineAnalysisStorage {
     await _writeAll(records);
   }
 
+  Future<void> updateSyncStatus({
+    required int id,
+    required String syncStatus,
+    String? firestoreDocId,
+  }) async {
+    final records = await _readAll();
+    final idx = records.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    records[idx] = records[idx].copyWith(
+      syncStatus: syncStatus,
+      firestoreDocId: firestoreDocId,
+      errorMessage: null,
+    );
+    await _writeAll(records);
+  }
+
   Future<void> moveManyToTrash(List<int> ids) async {
     if (ids.isEmpty) return;
     final records = await _readAll();
@@ -174,6 +191,16 @@ class OfflineAnalysisStorage {
     final records = await _readAll();
     records.removeWhere((r) => r.id == id);
     await _writeAll(records);
+  }
+
+  Future<OfflineAnalysisRecord?> getById(int id) async {
+    final records = await _readAll();
+    for (final record in records) {
+      if (record.id == id) {
+        return record;
+      }
+    }
+    return null;
   }
 
   Future<void> deleteMany(List<int> ids) async {

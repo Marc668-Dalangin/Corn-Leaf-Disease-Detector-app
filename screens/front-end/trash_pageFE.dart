@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_analysis_storage_model.dart';
+import '../../storage/offline_sync_service.dart';
 
 class TrashPageFE extends StatefulWidget {
   const TrashPageFE({super.key});
@@ -78,7 +79,7 @@ class _TrashPageFEState extends State<TrashPageFE> {
     if (ids.isEmpty) return;
 
     try {
-      await OfflineAnalysisStorage.instance.deleteMany(ids);
+      await OfflineSyncService.instance.deleteRecordsPermanently(ids);
       if (!mounted) return;
       setState(() {
         _trashItems.removeWhere((item) => ids.contains(item.id));
@@ -127,7 +128,9 @@ class _TrashPageFEState extends State<TrashPageFE> {
     if (confirmed != true) return;
 
     try {
-      await OfflineAnalysisStorage.instance.deleteTrashForUid(user.uid);
+      for (final item in List<OfflineAnalysisRecord>.from(_trashItems)) {
+        await OfflineSyncService.instance.deleteRecordsPermanently([item.id]);
+      }
       if (!mounted) return;
       setState(() {
         _trashItems.clear();

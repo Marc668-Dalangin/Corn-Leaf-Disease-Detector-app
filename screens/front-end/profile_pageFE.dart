@@ -2,6 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../features/legal/privacy_notice_page.dart';
+import '../../features/legal/terms_conditions_page.dart';
+import '../../features/legal/user_consent_view_page.dart';
 import '../../main.dart';
 import '../login_page.dart';
 
@@ -176,6 +179,77 @@ class ProfilePageFE extends StatelessWidget {
                       ),
                     ],
                     SizedBox(height: 22 * uiScale),
+                    Text(
+                      'Privacy & Legal',
+                      style: TextStyle(
+                          fontSize: 16 * uiScale, fontWeight: FontWeight.w900),
+                    ),
+                    SizedBox(height: 8 * uiScale),
+                    Card(
+                      elevation: 0.5,
+                      child: Column(
+                        children: [
+                          ListTile(
+                            leading: const Icon(Icons.shield_outlined),
+                            title: Text(
+                              'Privacy Notice',
+                              style: TextStyle(fontSize: 14 * uiScale),
+                            ),
+                            subtitle: Text(
+                              'View how your information is handled.',
+                              style: TextStyle(fontSize: 12 * uiScale),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const PrivacyNoticePage(),
+                                ),
+                              );
+                            },
+                          ),
+                          ListTile(
+                            leading: const Icon(Icons.description_outlined),
+                            title: Text(
+                              'Terms and Conditions',
+                              style: TextStyle(fontSize: 14 * uiScale),
+                            ),
+                            subtitle: Text(
+                              'Read the application\'s usage terms.',
+                              style: TextStyle(fontSize: 12 * uiScale),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const TermsConditionsPage(),
+                                ),
+                              );
+                            },
+                          ),
+                          ListTile(
+                            leading: const Icon(Icons.verified_user_outlined),
+                            title: Text(
+                              'User Consent',
+                              style: TextStyle(fontSize: 14 * uiScale),
+                            ),
+                            subtitle: Text(
+                              'Review the consent statement again.',
+                              style: TextStyle(fontSize: 12 * uiScale),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const UserConsentViewPage(),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: 16 * uiScale),
                     Text(
                       'Preferences',
                       style: TextStyle(
