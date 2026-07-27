@@ -423,10 +423,11 @@ class _HomePageFEState extends State<HomePageFE>
                                 const Color(0xFF1E9B31).withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(24),
                           ),
-                          child: Icon(
-                            Icons.eco,
-                            color: const Color(0xFF1E9B31),
-                            size: 90 * uiScale,
+                          child: Image.asset(
+                            'assets/logo/corn_leaf_logo.png',
+                            width: 90 * uiScale,
+                            height: 90 * uiScale,
+                            fit: BoxFit.contain,
                           ),
                         ),
                         SizedBox(height: 40 * uiScale),
