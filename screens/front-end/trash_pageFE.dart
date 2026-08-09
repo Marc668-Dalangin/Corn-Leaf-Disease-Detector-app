@@ -23,6 +23,10 @@ class _TrashPageFEState extends State<TrashPageFE> {
   void initState() {
     super.initState();
     _loadTrashItems();
+    OfflineAnalysisStorage.instance.changes.listen((_) {
+      if (!mounted) return;
+      _loadTrashItems();
+    });
   }
 
   Future<void> _loadTrashItems() async {
@@ -53,11 +57,6 @@ class _TrashPageFEState extends State<TrashPageFE> {
     }
   }
 
-  Future<void> _refreshTrash() async {
-    setState(() => _isLoading = true);
-    await _loadTrashItems();
-  }
-
   void _toggleSelectionMode() {
     setState(() {
       _isSelectionMode = !_isSelectionMode;
@@ -73,6 +72,32 @@ class _TrashPageFEState extends State<TrashPageFE> {
         _selectedIds.addAll(_trashItems.map((item) => item.id));
       }
     });
+  }
+
+  Future<void> _restoreItems(List<int> ids) async {
+    if (ids.isEmpty) return;
+
+    try {
+      await OfflineSyncService.instance.restoreRecords(ids);
+      if (!mounted) return;
+      setState(() {
+        _trashItems.removeWhere((item) => ids.contains(item.id));
+        _selectedIds.clear();
+        _isSelectionMode = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ids.length == 1 ? 'Item restored' : 'Selected items restored',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to restore items: $error')),
+      );
+    }
   }
 
   Future<void> _deletePermanently(List<int> ids) async {
@@ -145,6 +170,36 @@ class _TrashPageFEState extends State<TrashPageFE> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to empty trash: $error')),
       );
+    }
+  }
+
+  Future<void> _confirmRestore(List<int> ids) async {
+    if (ids.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore'),
+        content: Text(
+          ids.length == 1
+              ? 'Restore this item to History?'
+              : 'Restore ${ids.length} selected items to History?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('No'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await _restoreItems(ids);
     }
   }
 
@@ -291,6 +346,20 @@ class _TrashPageFEState extends State<TrashPageFE> {
                             ),
                             const Spacer(),
                             IconButton(
+                              tooltip: 'Restore selected',
+                              onPressed: _selectedIds.isEmpty
+                                  ? null
+                                  : () => _confirmRestore(
+                                        _selectedIds.toList(),
+                                      ),
+                              icon: const Icon(
+                                Icons.restore,
+                                color: Colors.green,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton(
                               tooltip: 'Delete selected permanently',
                               onPressed: _selectedIds.isEmpty
                                   ? null
@@ -377,22 +446,37 @@ class _TrashPageFEState extends State<TrashPageFE> {
                                           .textTheme
                                           .bodyMedium
                                           ?.color
-                                          ?.withOpacity(0.75),
+                                          ?.withValues(alpha: 0.75),
                                     ),
                                   ),
                                 ),
                                 trailing: _isSelectionMode
                                     ? null
-                                    : IconButton(
-                                        icon: const Icon(
-                                          Icons.delete_forever,
-                                          color: Colors.red,
-                                          size: 20,
-                                        ),
-                                        onPressed: () =>
-                                            _confirmPermanentDelete(
-                                          [item.id],
-                                        ),
+                                    : Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.restore,
+                                              color: Colors.green,
+                                              size: 20,
+                                            ),
+                                            onPressed: () => _confirmRestore(
+                                              [item.id],
+                                            ),
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.delete_forever,
+                                              color: Colors.red,
+                                              size: 20,
+                                            ),
+                                            onPressed: () =>
+                                                _confirmPermanentDelete(
+                                              [item.id],
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                 onTap: _isSelectionMode
                                     ? () {

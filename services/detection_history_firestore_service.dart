@@ -33,10 +33,36 @@ class DetectionHistoryFirestoreService {
     return docRef.id;
   }
 
+  Future<void> markRecordDeleted({
+    required String uid,
+    required String docId,
+  }) async {
+    await _historyRef(uid).doc(docId).update({
+      'deletedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> restoreRecord({
+    required String uid,
+    required String docId,
+  }) async {
+    await _historyRef(uid)
+        .doc(docId)
+        .update({'deletedAt': FieldValue.delete()});
+  }
+
   Future<void> deleteRecord({
     required String uid,
     required String docId,
   }) async {
     await _historyRef(uid).doc(docId).delete();
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchHistory({
+    required String uid,
+  }) {
+    return _historyRef(uid)
+        .orderBy('localDetectedAt', descending: true)
+        .snapshots();
   }
 }

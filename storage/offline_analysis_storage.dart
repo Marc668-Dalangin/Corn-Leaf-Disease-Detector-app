@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,6 +17,10 @@ class OfflineAnalysisStorage {
 
   File? _dbFile;
   Future<File>? _dbInitFuture;
+  final StreamController<void> _changesController =
+      StreamController<void>.broadcast();
+
+  Stream<void> get changes => _changesController.stream;
 
   Future<File> _ensureDbFile() async {
     if (_dbFile != null) return Future.value(_dbFile);
@@ -74,6 +79,7 @@ class OfflineAnalysisStorage {
     final file = await _ensureDbFile();
     final encoded = jsonEncode(records.map((r) => r.toJson()).toList());
     await file.writeAsString(encoded);
+    _changesController.add(null);
   }
 
   Future<int> insertPending({
@@ -104,8 +110,12 @@ class OfflineAnalysisStorage {
 
   Future<List<OfflineAnalysisRecord>> getByUid({required String uid}) async {
     final records = await _readAll();
-    final filtered =
-        records.where((r) => r.uid == uid && r.status != 'deleted').toList();
+    final filtered = records
+        .where((r) =>
+            r.uid == uid &&
+            r.status != 'deleted' &&
+            r.status != 'pending_delete')
+        .toList();
     filtered.sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
     return filtered;
   }
@@ -156,7 +166,84 @@ class OfflineAnalysisStorage {
     final records = await _readAll();
     final idx = records.indexWhere((r) => r.id == id);
     if (idx == -1) return;
-    records[idx] = records[idx].copyWith(status: 'deleted');
+    records[idx] = records[idx].copyWith(
+      status: 'deleted',
+      pendingRemoteAction: 'trash',
+    );
+    await _writeAll(records);
+  }
+
+  Future<void> restore(int id) async {
+    final records = await _readAll();
+    final idx = records.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    records[idx] = records[idx].copyWith(
+      status: 'active',
+      pendingRemoteAction: 'restore',
+    );
+    await _writeAll(records);
+  }
+
+  Future<void> markPendingPermanentDelete(int id) async {
+    final records = await _readAll();
+    final idx = records.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    records[idx] = records[idx].copyWith(
+      status: 'pending_delete',
+      pendingRemoteAction: 'delete',
+    );
+    await _writeAll(records);
+  }
+
+  Future<void> clearPendingRemoteAction(int id) async {
+    final records = await _readAll();
+    final idx = records.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    records[idx] = records[idx].copyWith(pendingRemoteAction: null);
+    await _writeAll(records);
+  }
+
+  Future<OfflineAnalysisRecord?> getByFirestoreDocId(String docId) async {
+    final records = await _readAll();
+    return records
+        .where((r) => r.firestoreDocId == docId)
+        .cast<OfflineAnalysisRecord?>()
+        .firstWhere(
+          (record) => record != null,
+          orElse: () => null,
+        );
+  }
+
+  Future<void> deleteByFirestoreDocId(String docId) async {
+    final records = await _readAll();
+    final updated = records.where((r) => r.firestoreDocId != docId).toList();
+    if (updated.length == records.length) return;
+    await _writeAll(updated);
+  }
+
+  Future<void> applyRemoteHistoryUpdate({
+    required String uid,
+    required String docId,
+    required Map<String, dynamic> data,
+  }) async {
+    final records = await _readAll();
+    final idx =
+        records.indexWhere((r) => r.uid == uid && r.firestoreDocId == docId);
+    if (idx == -1) return;
+
+    // A local lifecycle operation wins until its matching remote write has
+    // been acknowledged. This prevents Firestore's interim server-timestamp
+    // snapshot from undoing an offline or just-submitted trash/restore action.
+    if (records[idx].pendingRemoteAction != null) return;
+
+    final deletedAt = data['deletedAt'];
+    final nextStatus = deletedAt == null ? 'active' : 'deleted';
+    records[idx] = records[idx].copyWith(
+      diseaseName: data['diseaseName'] as String? ?? records[idx].diseaseName,
+      status: nextStatus,
+      pendingRemoteAction: null,
+      syncStatus: 'synced',
+    );
     await _writeAll(records);
   }
 
@@ -185,6 +272,12 @@ class OfflineAnalysisStorage {
       }
     }
     await _writeAll(records);
+  }
+
+  Future<List<OfflineAnalysisRecord>> getAllRecords() async {
+    final records = await _readAll();
+    records.sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
+    return records;
   }
 
   Future<void> delete(int id) async {

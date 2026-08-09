@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -20,11 +22,22 @@ class _ResultsSectionState extends State<ResultsSection> {
   String? _currentUid;
   List<OfflineAnalysisRecord> _results = <OfflineAnalysisRecord>[];
   bool _isLoadingResults = true;
+  StreamSubscription<void>? _storageSubscription;
 
   @override
   void initState() {
     super.initState();
     _refreshResults();
+    _storageSubscription = OfflineAnalysisStorage.instance.changes.listen((_) {
+      if (!mounted) return;
+      _refreshResults(force: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _storageSubscription?.cancel();
+    super.dispose();
   }
 
   @override
@@ -37,7 +50,7 @@ class _ResultsSectionState extends State<ResultsSection> {
     return OfflineAnalysisStorage.instance.getByUid(uid: uid);
   }
 
-  Future<void> _refreshResults() async {
+  Future<void> _refreshResults({bool force = false}) async {
     final user = _auth.currentUser;
     final uid = user?.uid;
 
@@ -51,7 +64,10 @@ class _ResultsSectionState extends State<ResultsSection> {
       return;
     }
 
-    if (_currentUid == uid && !_isLoadingResults && _results.isNotEmpty) {
+    if (!force &&
+        _currentUid == uid &&
+        !_isLoadingResults &&
+        _results.isNotEmpty) {
       return;
     }
 

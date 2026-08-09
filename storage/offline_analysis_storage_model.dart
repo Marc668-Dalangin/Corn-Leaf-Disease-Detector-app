@@ -10,6 +10,7 @@ class OfflineAnalysisRecord {
     this.errorMessage,
     this.syncStatus = 'pending',
     this.firestoreDocId,
+    this.pendingRemoteAction,
   });
 
   final int id;
@@ -22,6 +23,7 @@ class OfflineAnalysisRecord {
   final String? errorMessage;
   final String syncStatus;
   final String? firestoreDocId;
+  final String? pendingRemoteAction;
 
   OfflineAnalysisRecord copyWith({
     int? id,
@@ -34,6 +36,7 @@ class OfflineAnalysisRecord {
     String? errorMessage,
     String? syncStatus,
     String? firestoreDocId,
+    String? pendingRemoteAction,
   }) {
     return OfflineAnalysisRecord(
       id: id ?? this.id,
@@ -46,6 +49,7 @@ class OfflineAnalysisRecord {
       errorMessage: errorMessage ?? this.errorMessage,
       syncStatus: syncStatus ?? this.syncStatus,
       firestoreDocId: firestoreDocId ?? this.firestoreDocId,
+      pendingRemoteAction: pendingRemoteAction ?? this.pendingRemoteAction,
     );
   }
 
@@ -60,6 +64,7 @@ class OfflineAnalysisRecord {
         'errorMessage': errorMessage,
         'syncStatus': syncStatus,
         'firestoreDocId': firestoreDocId,
+        'pendingRemoteAction': pendingRemoteAction,
       };
 
   factory OfflineAnalysisRecord.fromJson(Map<String, dynamic> json) {
@@ -74,6 +79,7 @@ class OfflineAnalysisRecord {
       errorMessage: json['errorMessage'] as String?,
       syncStatus: json['syncStatus'] as String? ?? 'pending',
       firestoreDocId: json['firestoreDocId'] as String?,
+      pendingRemoteAction: json['pendingRemoteAction'] as String?,
     );
   }
 }
