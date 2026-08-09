@@ -26,8 +26,11 @@ class DetectionHistoryFirestoreService {
     final docRef = await _historyRef(uid).add({
       'uid': uid,
       'diseaseName': record.diseaseName,
+      'confidence': record.confidence,
+      'localImagePath': record.localImagePath,
       'detectedAt': FieldValue.serverTimestamp(),
       'localDetectedAt': Timestamp.fromDate(localDetectedAt),
+      if (record.status == 'deleted') 'deletedAt': FieldValue.serverTimestamp(),
     });
 
     return docRef.id;

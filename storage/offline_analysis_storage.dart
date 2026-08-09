@@ -131,7 +131,13 @@ class OfflineAnalysisStorage {
 
   Future<List<OfflineAnalysisRecord>> getPending() async {
     final records = await _readAll();
-    final filtered = records.where((r) => r.status == 'pending').toList();
+    final filtered = records
+        .where((r) =>
+            r.status == 'pending' ||
+            (r.status == 'deleted' &&
+                r.firestoreDocId == null &&
+                r.pendingRemoteAction == 'trash'))
+        .toList();
     filtered.sort((a, b) => a.createdAtMs.compareTo(b.createdAtMs));
     return filtered;
   }

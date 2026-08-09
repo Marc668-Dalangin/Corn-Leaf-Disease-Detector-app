@@ -121,7 +121,6 @@ class _ResultsSectionState extends State<ResultsSection> {
       await OfflineSyncService.instance.moveRecordsToTrash(ids);
       if (!mounted) return;
       setState(() {
-        _results.removeWhere((item) => ids.contains(item.id));
         _selectedResultIds.clear();
         _isSelectionMode = false;
       });

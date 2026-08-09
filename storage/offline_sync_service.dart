@@ -63,6 +63,10 @@ class OfflineSyncService {
             syncStatus: 'synced',
             firestoreDocId: docId,
           );
+          if (record.pendingRemoteAction == 'trash') {
+            await OfflineAnalysisStorage.instance
+                .clearPendingRemoteAction(record.id);
+          }
         } catch (_) {
           await OfflineAnalysisStorage.instance.updateSyncStatus(
             id: record.id,
@@ -140,6 +144,9 @@ class OfflineSyncService {
     if (_hasStarted) return;
     _hasStarted = true;
 
+    FirebaseAuth.instance.authStateChanges().listen((_) {
+      unawaited(_listenToRemoteHistoryChanges());
+    });
     await _listenToRemoteHistoryChanges();
     unawaited(_runBackgroundSync());
   }
@@ -185,24 +192,26 @@ class OfflineSyncService {
     if (ids.isEmpty) return;
 
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
 
     for (final id in ids) {
       final record = await OfflineAnalysisStorage.instance.getById(id);
       if (record == null) continue;
 
-      if (record.syncStatus == 'synced' && record.firestoreDocId != null) {
+      await OfflineAnalysisStorage.instance.moveToTrash(id);
+
+      if (user != null &&
+          record.syncStatus == 'synced' &&
+          record.firestoreDocId != null) {
         try {
           await DetectionHistoryFirestoreService.instance.markRecordDeleted(
             uid: user.uid,
             docId: record.firestoreDocId!,
           );
+          await OfflineAnalysisStorage.instance.clearPendingRemoteAction(id);
         } catch (_) {
-          // Keep local deletion behavior intact even if Firestore cleanup fails.
+          // The queued local action will retry when connectivity is restored.
         }
       }
-
-      await OfflineAnalysisStorage.instance.moveToTrash(id);
     }
   }
 
@@ -210,24 +219,26 @@ class OfflineSyncService {
     if (ids.isEmpty) return;
 
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
 
     for (final id in ids) {
       final record = await OfflineAnalysisStorage.instance.getById(id);
       if (record == null) continue;
 
-      if (record.syncStatus == 'synced' && record.firestoreDocId != null) {
+      await OfflineAnalysisStorage.instance.restore(id);
+
+      if (user != null &&
+          record.syncStatus == 'synced' &&
+          record.firestoreDocId != null) {
         try {
           await DetectionHistoryFirestoreService.instance.restoreRecord(
             uid: user.uid,
             docId: record.firestoreDocId!,
           );
+          await OfflineAnalysisStorage.instance.clearPendingRemoteAction(id);
         } catch (_) {
-          // Keep local restore behavior intact even if Firestore update fails.
+          // The queued local action will retry when connectivity is restored.
         }
       }
-
-      await OfflineAnalysisStorage.instance.restore(id);
     }
   }
 
@@ -235,24 +246,29 @@ class OfflineSyncService {
     if (ids.isEmpty) return;
 
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
 
     for (final id in ids) {
       final record = await OfflineAnalysisStorage.instance.getById(id);
       if (record == null) continue;
 
-      if (record.syncStatus == 'synced' && record.firestoreDocId != null) {
+      if (user != null &&
+          record.syncStatus == 'synced' &&
+          record.firestoreDocId != null) {
         try {
           await DetectionHistoryFirestoreService.instance.deleteRecord(
             uid: user.uid,
             docId: record.firestoreDocId!,
           );
+          await OfflineAnalysisStorage.instance.delete(id);
         } catch (_) {
-          // Keep local delete behavior intact even if Firestore cleanup fails.
+          await OfflineAnalysisStorage.instance.markPendingPermanentDelete(id);
+          continue;
         }
+      } else if (record.firestoreDocId == null) {
+        await OfflineAnalysisStorage.instance.delete(id);
+      } else {
+        await OfflineAnalysisStorage.instance.markPendingPermanentDelete(id);
       }
-
-      await OfflineAnalysisStorage.instance.markPendingPermanentDelete(id);
     }
   }
 }

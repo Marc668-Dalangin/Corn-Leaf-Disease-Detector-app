@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -18,15 +20,22 @@ class _TrashPageFEState extends State<TrashPageFE> {
   bool _isSelectionMode = false;
   bool _isLoading = true;
   List<OfflineAnalysisRecord> _trashItems = <OfflineAnalysisRecord>[];
+  StreamSubscription<void>? _storageSubscription;
 
   @override
   void initState() {
     super.initState();
     _loadTrashItems();
-    OfflineAnalysisStorage.instance.changes.listen((_) {
+    _storageSubscription = OfflineAnalysisStorage.instance.changes.listen((_) {
       if (!mounted) return;
       _loadTrashItems();
     });
+  }
+
+  @override
+  void dispose() {
+    _storageSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadTrashItems() async {
@@ -81,7 +90,6 @@ class _TrashPageFEState extends State<TrashPageFE> {
       await OfflineSyncService.instance.restoreRecords(ids);
       if (!mounted) return;
       setState(() {
-        _trashItems.removeWhere((item) => ids.contains(item.id));
         _selectedIds.clear();
         _isSelectionMode = false;
       });
@@ -107,7 +115,6 @@ class _TrashPageFEState extends State<TrashPageFE> {
       await OfflineSyncService.instance.deleteRecordsPermanently(ids);
       if (!mounted) return;
       setState(() {
-        _trashItems.removeWhere((item) => ids.contains(item.id));
         _selectedIds.clear();
         _isSelectionMode = false;
       });
