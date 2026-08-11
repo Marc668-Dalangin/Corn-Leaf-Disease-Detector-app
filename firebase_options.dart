@@ -73,5 +73,4 @@ class DefaultFirebaseOptions {
     storageBucket: 'corn-disease-app.firebasestorage.app',
     measurementId: 'G-9147VLFG9T',
   );
-
 }

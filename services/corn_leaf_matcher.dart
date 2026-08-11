@@ -88,8 +88,8 @@ class CornLeafMatcher {
       try {
         if (_referenceSignatures.length >= _maxReferenceImages) break;
         final bytes = (await rootBundle.load(path)).buffer.asUint8List();
-        final signatureMap =
-            await Isolate.run<Map<String, Object?>?>(() => _computeSignatureMap(bytes));
+        final signatureMap = await Isolate.run<Map<String, Object?>?>(
+            () => _computeSignatureMap(bytes));
         final signature = _leafSignatureFromMap(signatureMap);
         if (signature == null) continue;
         _referenceSignatures.add(signature);
@@ -128,8 +128,8 @@ class CornLeafMatcher {
     }
 
     final bytes = await imageFile.readAsBytes();
-    final queryMap =
-        await Isolate.run<Map<String, Object?>?>(() => _computeSignatureMap(bytes));
+    final queryMap = await Isolate.run<Map<String, Object?>?>(
+        () => _computeSignatureMap(bytes));
     final query = _leafSignatureFromMap(queryMap);
     if (query == null) {
       return CornLeafMatchResult(

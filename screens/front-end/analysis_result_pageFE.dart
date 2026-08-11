@@ -78,8 +78,10 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
           topLabelConfidence: 1.0,
           isCornLeaf: widget.diseaseName != 'Not Corn Leaf',
         );
-    final primaryDisplayName = _friendlyDisplayNameForLabel(displayResult.topLabel);
-    final primaryConfidencePercent = _confidencePercent(displayResult.topLabelConfidence);
+    final primaryDisplayName =
+        _friendlyDisplayNameForLabel(displayResult.topLabel);
+    final primaryConfidencePercent =
+        _confidencePercent(displayResult.topLabelConfidence);
     final resultEntries = _collectResultEntries(displayResult);
     final secondaryEntry = resultEntries.length > 1 ? resultEntries[1] : null;
     final isHealthy = _isHealthyResult(displayResult);
@@ -362,7 +364,8 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                 color: surfaceColor,
                 borderRadius: BorderRadius.circular(16),
               ),
-              padding: EdgeInsets.symmetric(horizontal: 16 * uiScale, vertical: 18 * uiScale),
+              padding: EdgeInsets.symmetric(
+                  horizontal: 16 * uiScale, vertical: 18 * uiScale),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -385,7 +388,8 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                   ),
                   SizedBox(height: 12 * uiScale),
                   Container(
-                    padding: EdgeInsets.symmetric(horizontal: 14 * uiScale, vertical: 10 * uiScale),
+                    padding: EdgeInsets.symmetric(
+                        horizontal: 14 * uiScale, vertical: 10 * uiScale),
                     decoration: BoxDecoration(
                       color: accentColor.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),
@@ -542,7 +546,8 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
 
   bool _isHealthyResult(ImageAnalysisResult result) {
     final normalized = result.topLabel.toLowerCase();
-    return normalized.contains('healthy') || normalized.contains('healthy_corn_leaf');
+    return normalized.contains('healthy') ||
+        normalized.contains('healthy_corn_leaf');
   }
 
   bool _isNonCornLeafResult(ImageAnalysisResult result) {
@@ -557,7 +562,8 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     return (confidence * 100).clamp(0.0, 100.0).round();
   }
 
-  List<_ResultProbabilityEntry> _collectResultEntries(ImageAnalysisResult result) {
+  List<_ResultProbabilityEntry> _collectResultEntries(
+      ImageAnalysisResult result) {
     final probabilities = result.cornLeafInference?.allProbabilities ?? {};
     if (probabilities.isEmpty) {
       final primary = _ResultProbabilityEntry(

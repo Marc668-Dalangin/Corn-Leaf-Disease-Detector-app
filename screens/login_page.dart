@@ -64,7 +64,7 @@ class _LoginPageState extends State<LoginPage> {
     if (_isLoggingIn) return;
 
     final identifier = emailController.text.trim();
-    final password = passwordController.text.trim();
+    final password = passwordController.text;
 
     if (identifier.isEmpty || password.isEmpty) {
       if (!mounted) return;
@@ -115,12 +115,38 @@ class _LoginPageState extends State<LoginPage> {
         context,
         MaterialPageRoute(builder: (_) => const HomePage()),
       );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      final message = switch (e.code) {
+        'invalid-credential' ||
+        'wrong-password' ||
+        'user-not-found' =>
+          'Incorrect email/username or password.',
+        'user-disabled' => 'This account has been disabled.',
+        'invalid-email' => 'Enter a valid email address.',
+        'network-request-failed' =>
+          'Network error. Check your connection and try again.',
+        'operation-not-allowed' =>
+          'Email/password login is not enabled in Firebase.',
+        _ => 'Unable to sign in. Please try again.',
+      };
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
     } on FirebaseException catch (e) {
       if (!mounted) return;
 
-      final message = e.code == 'permission-denied'
-          ? 'Username login is blocked by Firestore rules. Allow read access for username lookup.'
-          : 'Incorrect username or password';
+      final message = switch (e.code) {
+        'permission-denied' => 'Username lookup is blocked by Firestore rules.',
+        'unavailable' ||
+        'network-request-failed' =>
+          'Network error. Check your connection and try again.',
+        'failed-precondition' =>
+          'Firebase is not ready for this operation. Check its configuration.',
+        _ => 'Unable to look up that account. Please try again.',
+      };
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
@@ -128,7 +154,7 @@ class _LoginPageState extends State<LoginPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Incorrect username or password')),
+        const SnackBar(content: Text('Unable to sign in. Please try again.')),
       );
     } finally {
       if (mounted) {

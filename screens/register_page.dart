@@ -27,6 +27,9 @@ class _RegisterPageState extends State<RegisterPage> {
     if (username.length < 5) {
       return 'Username must be at least 5 characters.';
     }
+    if (!RegExp(r'^[A-Za-z0-9_]+$').hasMatch(username)) {
+      return 'Username can contain only letters, numbers, and underscores.';
+    }
     if (!RegExp(r'[A-Z]').hasMatch(username)) {
       return 'Username must include at least one uppercase letter.';
     }
@@ -67,8 +70,8 @@ class _RegisterPageState extends State<RegisterPage> {
 
     final username = usernameController.text.trim();
     final email = emailController.text.trim().toLowerCase();
-    final password = passwordController.text.trim();
-    final confirmPassword = confirmPasswordController.text.trim();
+    final password = passwordController.text;
+    final confirmPassword = confirmPasswordController.text;
 
     final usernameError = _validateUsername(username);
     if (usernameError != null) {
@@ -147,19 +150,44 @@ class _RegisterPageState extends State<RegisterPage> {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
+      await FirebaseAuth.instance.signOut();
+
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Registration successful. Please login.')),
       );
       Navigator.pop(context);
-    } catch (e) {
+    } on FirebaseAuthException catch (e) {
       if (!mounted) return;
 
-      final message = e.toString();
-      // Avoid showing huge internal Firebase exception strings to the user.
-      final friendly = message.contains('email-already-in-use')
-          ? 'This email is already registered. Please login.'
-          : 'Registration Failed';
+      final friendly = switch (e.code) {
+        'email-already-in-use' =>
+          'This email is already registered. Please login.',
+        'invalid-email' => 'Enter a valid email address.',
+        'weak-password' => 'Choose a stronger password.',
+        'operation-not-allowed' =>
+          'Email/password sign-up is not enabled in Firebase.',
+        'network-request-failed' =>
+          'Network error. Check your connection and try again.',
+        _ => 'Unable to create your account. Please try again.',
+      };
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendly)),
+      );
+    } on FirebaseException catch (e) {
+      if (!mounted) return;
+
+      final friendly = switch (e.code) {
+        'permission-denied' =>
+          'Firebase denied saving your profile. Check Firestore rules.',
+        'unavailable' ||
+        'network-request-failed' =>
+          'Network error. Check your connection and try again.',
+        'failed-precondition' =>
+          'Firebase is not ready for this operation. Check its configuration.',
+        _ => 'Unable to save your profile. Please try again.',
+      };
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(friendly)),
