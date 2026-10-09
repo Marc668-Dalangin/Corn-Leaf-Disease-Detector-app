@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import '../screens/analysis_description_page.dart';
 import '../storage/offline_analysis_storage.dart';
 import '../storage/offline_analysis_storage_model.dart';
 import '../storage/offline_sync_service.dart';
+import 'app_loading_overlay.dart';
 
 class ResultsSection extends StatefulWidget {
   const ResultsSection({super.key});
@@ -23,11 +25,16 @@ class _ResultsSectionState extends State<ResultsSection> {
   List<OfflineAnalysisRecord> _results = <OfflineAnalysisRecord>[];
   bool _isLoadingResults = true;
   StreamSubscription<void>? _storageSubscription;
+  StreamSubscription<User?>? _authSubscription;
+  int _refreshGeneration = 0;
 
   @override
   void initState() {
     super.initState();
     _refreshResults();
+    _authSubscription = _auth.authStateChanges().listen((_) {
+      _refreshResults(force: true);
+    });
     _storageSubscription = OfflineAnalysisStorage.instance.changes.listen((_) {
       if (!mounted) return;
       _refreshResults(force: true);
@@ -36,6 +43,7 @@ class _ResultsSectionState extends State<ResultsSection> {
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     _storageSubscription?.cancel();
     super.dispose();
   }
@@ -54,16 +62,13 @@ class _ResultsSectionState extends State<ResultsSection> {
     final user = _auth.currentUser;
     final uid = user?.uid;
 
+    // Auth can briefly expose no current user while its session is restoring.
+    // Keep the last local snapshot until a valid user is available again.
     if (uid == null) {
-      if (!mounted) return;
-      setState(() {
-        _currentUid = null;
-        _results = <OfflineAnalysisRecord>[];
-        _isLoadingResults = false;
-      });
       return;
     }
 
+    final generation = ++_refreshGeneration;
     if (!force &&
         _currentUid == uid &&
         !_isLoadingResults &&
@@ -72,24 +77,30 @@ class _ResultsSectionState extends State<ResultsSection> {
     }
 
     if (!mounted) return;
+    final hasChangedUser = _currentUid != uid;
+    final shouldShowLoading = _results.isEmpty || hasChangedUser;
     setState(() {
+      if (hasChangedUser) _results = <OfflineAnalysisRecord>[];
       _currentUid = uid;
-      _isLoadingResults = true;
+      _isLoadingResults = shouldShowLoading;
     });
 
     try {
       final results = await _loadLocalResultsForUser(uid);
-      if (!mounted) return;
+      if (!mounted || generation != _refreshGeneration) return;
+      final uniqueResults = <int, OfflineAnalysisRecord>{
+        for (final result in results) result.id: result,
+      };
       setState(() {
         _currentUid = uid;
-        _results = results;
+        _results = uniqueResults.values.toList(growable: false);
         _isLoadingResults = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _refreshGeneration) return;
+      developer.log('Failed to refresh recent results', error: error);
       setState(() {
         _currentUid = uid;
-        _results = <OfflineAnalysisRecord>[];
         _isLoadingResults = false;
       });
     }
@@ -118,9 +129,20 @@ class _ResultsSectionState extends State<ResultsSection> {
     if (ids.isEmpty) return;
 
     try {
-      await OfflineSyncService.instance.moveRecordsToTrash(ids);
+      await runWithBulkLoadingDialog<void>(
+        context: context,
+        message: ids.length == 1
+            ? 'Moving result to Trash...'
+            : 'Moving ${ids.length} results to Trash...',
+        operation: () => OfflineSyncService.instance.moveRecordsToTrash(ids),
+        refresh: () => _refreshResults(force: true),
+      );
       if (!mounted) return;
       setState(() {
+        final selectedIds = ids.toSet();
+        _results = _results
+            .where((result) => !selectedIds.contains(result.id))
+            .toList(growable: false);
         _selectedResultIds.clear();
         _isSelectionMode = false;
       });
@@ -135,9 +157,9 @@ class _ResultsSectionState extends State<ResultsSection> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to move result to Trash: $error')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Failed to move result to Trash: $error'),
+      ));
     }
   }
 
@@ -297,6 +319,9 @@ class _ResultsSectionState extends State<ResultsSection> {
                         builder: (_) => AnalysisDescriptionPage(
                           diseaseName: diseaseName,
                           localImagePath: item.localImagePath,
+                          primaryConfidence: item.confidence,
+                          secondaryLabel: item.secondaryLabel,
+                          secondaryConfidence: item.secondaryConfidence,
                         ),
                       ),
                     );
@@ -328,7 +353,7 @@ class _ResultsSectionState extends State<ResultsSection> {
                           ),
                         ),
                   title: Text(
-                    diseaseName,
+                    '$diseaseName — ${(item.confidence * 100).round()}%',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
@@ -405,11 +430,11 @@ class _ResultsSectionState extends State<ResultsSection> {
 
   @override
   Widget build(BuildContext context) {
-    final user = _auth.currentUser;
-    if (user == null) {
+    final uid = _auth.currentUser?.uid ?? _currentUid;
+    if (uid == null) {
       return const SizedBox.shrink();
     }
 
-    return _buildLocalFallbackResults(user.uid);
+    return _buildLocalFallbackResults(uid);
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'pdf_viewer_page.dart';
 import '../services/pdf_service.dart';
 import '../widgets/app_loading_overlay.dart';
+import '../widgets/disease_details_table.dart';
 
 class AnalysisDescriptionPage extends StatefulWidget {
   final String diseaseName;
@@ -14,12 +15,18 @@ class AnalysisDescriptionPage extends StatefulWidget {
 
   /// Local image path for offline results.
   final String? localImagePath;
+  final double? primaryConfidence;
+  final String? secondaryLabel;
+  final double? secondaryConfidence;
 
   const AnalysisDescriptionPage({
     super.key,
     required this.diseaseName,
     this.imageUrl,
     this.localImagePath,
+    this.primaryConfidence,
+    this.secondaryLabel,
+    this.secondaryConfidence,
   });
 
   @override
@@ -95,6 +102,43 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
                 ),
               if (widget.localImagePath != null || widget.imageUrl != null)
                 const SizedBox(height: 16),
+              if (widget.primaryConfidence != null ||
+                  (widget.secondaryLabel != null &&
+                      widget.secondaryConfidence != null)) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (widget.primaryConfidence != null)
+                          Text(
+                            'Primary: ${widget.diseaseName} — '
+                            '${(widget.primaryConfidence! * 100).round()}%',
+                            style: TextStyle(
+                              color: colorScheme.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        if (widget.secondaryLabel != null &&
+                            widget.secondaryConfidence != null) ...[
+                          if (widget.primaryConfidence != null)
+                            const SizedBox(height: 8),
+                          Text(
+                            'Secondary: '
+                            '${_displayPredictionLabel(widget.secondaryLabel!)} — '
+                            '${(widget.secondaryConfidence! * 100).round()}%',
+                            style: TextStyle(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               Divider(thickness: 1, color: colorScheme.outlineVariant),
               const SizedBox(height: 12),
               Text(
@@ -106,9 +150,8 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
                 ),
               ),
               const SizedBox(height: 10),
-              _buildDescriptionRichText(
-                context,
-                _getDiseaseDescription(widget.diseaseName),
+              DiseaseDetailsTable(
+                diseaseName: widget.diseaseName,
               ),
               const SizedBox(height: 20),
               SizedBox(
@@ -138,85 +181,15 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
     );
   }
 
-  RichText _buildDescriptionRichText(BuildContext context, String description) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    const baseStyle = TextStyle(
-      fontSize: 13.5,
-      fontWeight: FontWeight.w600,
-      height: 1.4,
-    );
-
-    final lines = description.split('\n');
-
-    final children = <TextSpan>[];
-    for (int i = 0; i < lines.length; i++) {
-      // Trim leading spaces so headings match even if the multiline
-      // description string is indented in source.
-      final line = lines[i].trimLeft();
-      const headerText = 'Characteristic Symptoms:';
-      const conditionsHeaderText = 'Conditions for Disease Development:';
-      const managementHeaderText = 'Management and Control:';
-      const referencesHeaderText = 'References';
-
-      if (line == headerText) {
-        children.add(
-          TextSpan(
-            text: 'Characteristics Symptoms:',
-            style: baseStyle.copyWith(
-              color: colorScheme.onSurface,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        );
-      } else if (line == conditionsHeaderText) {
-        children.add(
-          TextSpan(
-            text: 'Conditions for Disease Development:',
-            style: baseStyle.copyWith(
-              color: colorScheme.onSurface,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        );
-      } else if (line == managementHeaderText) {
-        children.add(
-          TextSpan(
-            text: 'Management and Control:',
-            style: baseStyle.copyWith(
-              color: colorScheme.onSurface,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        );
-      } else if (line == referencesHeaderText) {
-        children.add(
-          TextSpan(
-            text: 'References:',
-            style: baseStyle.copyWith(
-              color: colorScheme.onSurface,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        );
-      } else {
-        children.add(TextSpan(
-          text: line,
-          style: baseStyle.copyWith(color: colorScheme.onSurfaceVariant),
-        ));
-      }
-
-      if (i < lines.length - 1) {
-        children.add(const TextSpan(text: '\n'));
-      }
-    }
-
-    return RichText(
-      text: TextSpan(
-        style: baseStyle.copyWith(color: colorScheme.onSurfaceVariant),
-        children: children,
-      ),
-    );
+  String _displayPredictionLabel(String label) {
+    return label
+        .replaceAll('_', ' ')
+        .replaceAll('-', ' ')
+        .split(RegExp(r'\s+'))
+        .map((word) => word.isEmpty
+            ? word
+            : '${word[0].toUpperCase()}${word.substring(1)}')
+        .join(' ');
   }
 
   String _normalizeDiseaseName(String name) {

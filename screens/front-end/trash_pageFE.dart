@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_analysis_storage_model.dart';
 import '../../storage/offline_sync_service.dart';
+import '../../widgets/app_loading_overlay.dart';
 
 class TrashPageFE extends StatefulWidget {
   const TrashPageFE({super.key});
@@ -19,6 +20,8 @@ class _TrashPageFEState extends State<TrashPageFE> {
   final Set<int> _selectedIds = <int>{};
   bool _isSelectionMode = false;
   bool _isLoading = true;
+  String? _loadError;
+  int _loadGeneration = 0;
   List<OfflineAnalysisRecord> _trashItems = <OfflineAnalysisRecord>[];
   StreamSubscription<void>? _storageSubscription;
 
@@ -39,11 +42,14 @@ class _TrashPageFEState extends State<TrashPageFE> {
   }
 
   Future<void> _loadTrashItems() async {
+    final generation = ++_loadGeneration;
     final user = _auth.currentUser;
     if (user == null) {
       if (!mounted) return;
       setState(() {
         _trashItems = <OfflineAnalysisRecord>[];
+        _selectedIds.clear();
+        _loadError = null;
         _isLoading = false;
       });
       return;
@@ -52,15 +58,19 @@ class _TrashPageFEState extends State<TrashPageFE> {
     try {
       final items =
           await OfflineAnalysisStorage.instance.getTrashByUid(uid: user.uid);
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _trashItems = items;
+        _selectedIds.removeWhere(
+          (id) => !items.any((item) => item.id == id),
+        );
+        _loadError = null;
         _isLoading = false;
       });
-    } catch (_) {
-      if (!mounted) return;
+    } catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        _trashItems = <OfflineAnalysisRecord>[];
+        _loadError = 'Could not load Trash: $error';
         _isLoading = false;
       });
     }
@@ -87,7 +97,14 @@ class _TrashPageFEState extends State<TrashPageFE> {
     if (ids.isEmpty) return;
 
     try {
-      await OfflineSyncService.instance.restoreRecords(ids);
+      await runWithBulkLoadingDialog<void>(
+        context: context,
+        message: ids.length == 1
+            ? 'Restoring result...'
+            : 'Restoring ${ids.length} results...',
+        operation: () => OfflineSyncService.instance.restoreRecords(ids),
+        refresh: _loadTrashItems,
+      );
       if (!mounted) return;
       setState(() {
         _selectedIds.clear();
@@ -112,7 +129,15 @@ class _TrashPageFEState extends State<TrashPageFE> {
     if (ids.isEmpty) return;
 
     try {
-      await OfflineSyncService.instance.deleteRecordsPermanently(ids);
+      await runWithBulkLoadingDialog<void>(
+        context: context,
+        message: ids.length == 1
+            ? 'Deleting result permanently...'
+            : 'Deleting ${ids.length} items permanently...',
+        operation: () =>
+            OfflineSyncService.instance.deleteRecordsPermanently(ids),
+        refresh: _loadTrashItems,
+      );
       if (!mounted) return;
       setState(() {
         _selectedIds.clear();
@@ -160,9 +185,14 @@ class _TrashPageFEState extends State<TrashPageFE> {
     if (confirmed != true) return;
 
     try {
-      for (final item in List<OfflineAnalysisRecord>.from(_trashItems)) {
-        await OfflineSyncService.instance.deleteRecordsPermanently([item.id]);
-      }
+      final ids = _trashItems.map((item) => item.id).toList(growable: false);
+      await runWithBulkLoadingDialog<void>(
+        context: context,
+        message: 'Deleting ${ids.length} items permanently...',
+        operation: () =>
+            OfflineSyncService.instance.deleteRecordsPermanently(ids),
+        refresh: _loadTrashItems,
+      );
       if (!mounted) return;
       setState(() {
         _trashItems.clear();
@@ -294,216 +324,231 @@ class _TrashPageFEState extends State<TrashPageFE> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : _trashItems.isEmpty
+          : _loadError != null
               ? Center(
-                  child: Text(
-                    'Trash is empty',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_loadError!, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: _loadTrashItems,
+                        child: const Text('Retry'),
+                      ),
+                    ],
                   ),
                 )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 16,
+              : _trashItems.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Trash is empty',
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Trash',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.bold),
-                            ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 16,
                           ),
-                          TextButton.icon(
-                            onPressed: _toggleSelectionMode,
-                            icon: Icon(
-                              _isSelectionMode
-                                  ? Icons.close
-                                  : Icons.checklist_outlined,
-                            ),
-                            label: Text(
-                              _isSelectionMode
-                                  ? 'Cancel'
-                                  : 'Select to delete permanently',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_isSelectionMode)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                        child: Row(
-                          children: [
-                            Row(
-                              children: [
-                                Checkbox(
-                                  value:
-                                      _selectedIds.length == _trashItems.length,
-                                  onChanged: (_) => _toggleSelectAll(),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Trash',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.bold),
                                 ),
-                                const Text('Select all'),
+                              ),
+                              TextButton.icon(
+                                onPressed: _toggleSelectionMode,
+                                icon: Icon(
+                                  _isSelectionMode
+                                      ? Icons.close
+                                      : Icons.checklist_outlined,
+                                ),
+                                label: Text(
+                                  _isSelectionMode
+                                      ? 'Cancel'
+                                      : 'Select to delete permanently',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_isSelectionMode)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                            child: Row(
+                              children: [
+                                Row(
+                                  children: [
+                                    Checkbox(
+                                      value: _selectedIds.length ==
+                                          _trashItems.length,
+                                      onChanged: (_) => _toggleSelectAll(),
+                                    ),
+                                    const Text('Select all'),
+                                  ],
+                                ),
+                                const Spacer(),
+                                IconButton(
+                                  tooltip: 'Restore selected',
+                                  onPressed: _selectedIds.isEmpty
+                                      ? null
+                                      : () => _confirmRestore(
+                                            _selectedIds.toList(),
+                                          ),
+                                  icon: const Icon(
+                                    Icons.restore,
+                                    color: Colors.green,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                IconButton(
+                                  tooltip: 'Delete selected permanently',
+                                  onPressed: _selectedIds.isEmpty
+                                      ? null
+                                      : () => _confirmPermanentDelete(
+                                            _selectedIds.toList(),
+                                          ),
+                                  icon: const Icon(
+                                    Icons.delete_forever,
+                                    color: Colors.red,
+                                    size: 20,
+                                  ),
+                                ),
                               ],
                             ),
-                            const Spacer(),
-                            IconButton(
-                              tooltip: 'Restore selected',
-                              onPressed: _selectedIds.isEmpty
-                                  ? null
-                                  : () => _confirmRestore(
-                                        _selectedIds.toList(),
-                                      ),
-                              icon: const Icon(
-                                Icons.restore,
-                                color: Colors.green,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              tooltip: 'Delete selected permanently',
-                              onPressed: _selectedIds.isEmpty
-                                  ? null
-                                  : () => _confirmPermanentDelete(
-                                        _selectedIds.toList(),
-                                      ),
-                              icon: const Icon(
-                                Icons.delete_forever,
-                                color: Colors.red,
-                                size: 20,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: _trashItems.length,
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        itemBuilder: (context, index) {
-                          final item = _trashItems[index];
-                          final formattedDate = _formatDateTime(
-                            DateTime.fromMillisecondsSinceEpoch(
-                                item.createdAtMs),
-                          );
-                          final isSelected = _selectedIds.contains(item.id);
+                          ),
+                        Expanded(
+                          child: ListView.builder(
+                            itemCount: _trashItems.length,
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            itemBuilder: (context, index) {
+                              final item = _trashItems[index];
+                              final formattedDate = _formatDateTime(
+                                DateTime.fromMillisecondsSinceEpoch(
+                                    item.createdAtMs),
+                              );
+                              final isSelected = _selectedIds.contains(item.id);
 
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 8,
-                            ),
-                            child: Card(
-                              elevation: 1,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: ListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 8,
                                 ),
-                                leading: _isSelectionMode
-                                    ? Checkbox(
-                                        value: isSelected,
-                                        onChanged: (_) {
-                                          setState(() {
-                                            if (isSelected) {
-                                              _selectedIds.remove(item.id);
-                                            } else {
-                                              _selectedIds.add(item.id);
-                                            }
-                                          });
-                                        },
-                                      )
-                                    : Container(
-                                        width: 50,
-                                        height: 50,
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFF3BA745),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: const Icon(
-                                          Icons.delete,
-                                          color: Colors.white,
-                                          size: 28,
-                                        ),
-                                      ),
-                                title: Text(
-                                  item.diseaseName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
+                                child: Card(
+                                  elevation: 1,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                ),
-                                subtitle: Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    formattedDate,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.color
-                                          ?.withValues(alpha: 0.75),
+                                  child: ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 12,
                                     ),
+                                    leading: _isSelectionMode
+                                        ? Checkbox(
+                                            value: isSelected,
+                                            onChanged: (_) {
+                                              setState(() {
+                                                if (isSelected) {
+                                                  _selectedIds.remove(item.id);
+                                                } else {
+                                                  _selectedIds.add(item.id);
+                                                }
+                                              });
+                                            },
+                                          )
+                                        : Container(
+                                            width: 50,
+                                            height: 50,
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF3BA745),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: const Icon(
+                                              Icons.delete,
+                                              color: Colors.white,
+                                              size: 28,
+                                            ),
+                                          ),
+                                    title: Text(
+                                      item.diseaseName,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                    subtitle: Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        formattedDate,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium
+                                              ?.color
+                                              ?.withValues(alpha: 0.75),
+                                        ),
+                                      ),
+                                    ),
+                                    trailing: _isSelectionMode
+                                        ? null
+                                        : Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons.restore,
+                                                  color: Colors.green,
+                                                  size: 20,
+                                                ),
+                                                onPressed: () =>
+                                                    _confirmRestore(
+                                                  [item.id],
+                                                ),
+                                              ),
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons.delete_forever,
+                                                  color: Colors.red,
+                                                  size: 20,
+                                                ),
+                                                onPressed: () =>
+                                                    _confirmPermanentDelete(
+                                                  [item.id],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                    onTap: _isSelectionMode
+                                        ? () {
+                                            setState(() {
+                                              if (isSelected) {
+                                                _selectedIds.remove(item.id);
+                                              } else {
+                                                _selectedIds.add(item.id);
+                                              }
+                                            });
+                                          }
+                                        : null,
                                   ),
                                 ),
-                                trailing: _isSelectionMode
-                                    ? null
-                                    : Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.restore,
-                                              color: Colors.green,
-                                              size: 20,
-                                            ),
-                                            onPressed: () => _confirmRestore(
-                                              [item.id],
-                                            ),
-                                          ),
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.delete_forever,
-                                              color: Colors.red,
-                                              size: 20,
-                                            ),
-                                            onPressed: () =>
-                                                _confirmPermanentDelete(
-                                              [item.id],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                onTap: _isSelectionMode
-                                    ? () {
-                                        setState(() {
-                                          if (isSelected) {
-                                            _selectedIds.remove(item.id);
-                                          } else {
-                                            _selectedIds.add(item.id);
-                                          }
-                                        });
-                                      }
-                                    : null,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
     );
   }
 }

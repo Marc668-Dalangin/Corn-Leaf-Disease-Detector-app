@@ -1,11 +1,16 @@
 import 'dart:async';
+import 'dart:developer' as developer;
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:path/path.dart' as p;
 
 import '../services/detection_history_firestore_service.dart';
 import 'offline_analysis_storage.dart';
+import 'offline_analysis_storage_model.dart';
+import '../utils/offline_storage_paths.dart';
 
 class OfflineSyncService {
   OfflineSyncService._();
@@ -152,27 +157,46 @@ class OfflineSyncService {
   }
 
   Future<void> _listenToRemoteHistoryChanges() async {
+    await _historySubscription?.cancel();
+    _historySubscription = null;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    _historySubscription?.cancel();
+    var updateQueue = Future<void>.value();
     _historySubscription = DetectionHistoryFirestoreService.instance
         .watchHistory(uid: user.uid)
-        .listen((snapshot) async {
-      for (final change in snapshot.docChanges) {
-        final doc = change.doc;
-        final data = doc.data();
-        if (data == null) {
-          await OfflineAnalysisStorage.instance.deleteByFirestoreDocId(doc.id);
-          continue;
+        .listen((snapshot) {
+      updateQueue = updateQueue.then((_) async {
+        for (final change in snapshot.docChanges) {
+          final doc = change.doc;
+          final data = doc.data();
+          if (data == null) {
+            if (change.type == DocumentChangeType.removed &&
+                !doc.metadata.isFromCache) {
+              await OfflineAnalysisStorage.instance
+                  .deleteByFirestoreDocId(doc.id);
+            }
+            continue;
+          }
+          await OfflineAnalysisStorage.instance.applyRemoteHistoryUpdate(
+            uid: user.uid,
+            docId: doc.id,
+            data: data,
+          );
         }
-
-        await OfflineAnalysisStorage.instance.applyRemoteHistoryUpdate(
-          uid: user.uid,
-          docId: doc.id,
-          data: data,
+      }).catchError((Object error, StackTrace stackTrace) {
+        developer.log(
+          'Failed to apply Firestore detection history updates',
+          error: error,
+          stackTrace: stackTrace,
         );
-      }
+      });
+    }, onError: (Object error, StackTrace stackTrace) {
+      developer.log(
+        'Failed to receive Firestore detection history updates',
+        error: error,
+        stackTrace: stackTrace,
+      );
     });
   }
 
@@ -191,84 +215,91 @@ class OfflineSyncService {
   Future<void> moveRecordsToTrash(List<int> ids) async {
     if (ids.isEmpty) return;
 
-    final user = FirebaseAuth.instance.currentUser;
-
-    for (final id in ids) {
-      final record = await OfflineAnalysisStorage.instance.getById(id);
-      if (record == null) continue;
-
-      await OfflineAnalysisStorage.instance.moveToTrash(id);
-
-      if (user != null &&
-          record.syncStatus == 'synced' &&
-          record.firestoreDocId != null) {
-        try {
-          await DetectionHistoryFirestoreService.instance.markRecordDeleted(
-            uid: user.uid,
-            docId: record.firestoreDocId!,
-          );
-          await OfflineAnalysisStorage.instance.clearPendingRemoteAction(id);
-        } catch (_) {
-          // The queued local action will retry when connectivity is restored.
-        }
-      }
-    }
+    await OfflineAnalysisStorage.instance.moveManyToTrash(ids);
+    _scheduleSync();
   }
 
   Future<void> restoreRecords(List<int> ids) async {
     if (ids.isEmpty) return;
 
-    final user = FirebaseAuth.instance.currentUser;
+    await OfflineAnalysisStorage.instance.restoreMany(ids);
+    _scheduleSync();
+  }
 
-    for (final id in ids) {
-      final record = await OfflineAnalysisStorage.instance.getById(id);
-      if (record == null) continue;
-
-      await OfflineAnalysisStorage.instance.restore(id);
-
-      if (user != null &&
-          record.syncStatus == 'synced' &&
-          record.firestoreDocId != null) {
-        try {
-          await DetectionHistoryFirestoreService.instance.restoreRecord(
-            uid: user.uid,
-            docId: record.firestoreDocId!,
-          );
-          await OfflineAnalysisStorage.instance.clearPendingRemoteAction(id);
-        } catch (_) {
-          // The queued local action will retry when connectivity is restored.
-        }
-      }
-    }
+  void _scheduleSync() {
+    unawaited(syncPending().catchError((Object error, StackTrace stackTrace) {
+      developer.log(
+        'Failed to sync result lifecycle updates',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }));
   }
 
   Future<void> deleteRecordsPermanently(List<int> ids) async {
     if (ids.isEmpty) return;
 
     final user = FirebaseAuth.instance.currentUser;
+    final records = await OfflineAnalysisStorage.instance.getRecordsByIds(ids);
+    final locallyDeletableIds = <int>[];
+    final pendingDeleteIds = <int>[];
 
-    for (final id in ids) {
-      final record = await OfflineAnalysisStorage.instance.getById(id);
-      if (record == null) continue;
+    final remoteRecords = records
+        .where((record) =>
+            user != null &&
+            record.syncStatus == 'synced' &&
+            record.firestoreDocId != null)
+        .toList(growable: false);
+    final completedIds = await Future.wait(remoteRecords.map((record) async {
+      try {
+        await DetectionHistoryFirestoreService.instance.deleteRecord(
+          uid: user!.uid,
+          docId: record.firestoreDocId!,
+        );
+        return record.id;
+      } catch (_) {
+        return null;
+      }
+    }));
+    final remotelyDeletedIds = completedIds.whereType<int>().toSet();
 
-      if (user != null &&
-          record.syncStatus == 'synced' &&
-          record.firestoreDocId != null) {
-        try {
-          await DetectionHistoryFirestoreService.instance.deleteRecord(
-            uid: user.uid,
-            docId: record.firestoreDocId!,
-          );
-          await OfflineAnalysisStorage.instance.delete(id);
-        } catch (_) {
-          await OfflineAnalysisStorage.instance.markPendingPermanentDelete(id);
+    for (final record in records) {
+      if (record.firestoreDocId == null ||
+          remotelyDeletedIds.contains(record.id)) {
+        locallyDeletableIds.add(record.id);
+      } else {
+        pendingDeleteIds.add(record.id);
+      }
+    }
+
+    await _deleteStoredImages(records);
+    await OfflineAnalysisStorage.instance
+        .markManyPendingPermanentDelete(pendingDeleteIds);
+    await OfflineAnalysisStorage.instance.deleteMany(locallyDeletableIds);
+  }
+
+  Future<void> _deleteStoredImages(
+    List<OfflineAnalysisRecord> records,
+  ) async {
+    final failures = <String>[];
+    for (final record in records) {
+      try {
+        final imagesDir =
+            await OfflineStoragePaths.getImagesDir(uid: record.uid);
+        final imagePath = p.normalize(p.absolute(record.localImagePath));
+        if (!p.isWithin(p.normalize(p.absolute(imagesDir.path)), imagePath)) {
           continue;
         }
-      } else if (record.firestoreDocId == null) {
-        await OfflineAnalysisStorage.instance.delete(id);
-      } else {
-        await OfflineAnalysisStorage.instance.markPendingPermanentDelete(id);
+        final file = File(imagePath);
+        if (await file.exists()) await file.delete();
+      } catch (error) {
+        failures.add('${record.localImagePath}: $error');
       }
+    }
+    if (failures.isNotEmpty) {
+      throw FileSystemException(
+        'Could not remove stored result images: ${failures.join('; ')}',
+      );
     }
   }
 }

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:path/path.dart' as p;
 
 import 'offline_analysis_storage_model.dart';
@@ -86,6 +88,8 @@ class OfflineAnalysisStorage {
     required String uid,
     required String diseaseName,
     required double confidence,
+    String? secondaryLabel,
+    double? secondaryConfidence,
     required String localImagePath,
   }) async {
     final records = await _readAll();
@@ -97,15 +101,26 @@ class OfflineAnalysisStorage {
       uid: uid,
       diseaseName: diseaseName,
       confidence: confidence,
+      secondaryLabel: secondaryLabel,
+      secondaryConfidence: secondaryConfidence,
       localImagePath: localImagePath,
       status: 'pending',
       createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      syncId: _newSyncId(),
       syncStatus: 'pending',
     );
 
     records.insert(0, rec);
     await _writeAll(records);
     return nextId;
+  }
+
+  String _newSyncId() {
+    final random = math.Random.secure();
+    return List<String>.generate(
+      4,
+      (_) => random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0'),
+    ).join();
   }
 
   Future<List<OfflineAnalysisRecord>> getByUid({required String uid}) async {
@@ -179,6 +194,26 @@ class OfflineAnalysisStorage {
     await _writeAll(records);
   }
 
+  Future<void> moveManyToTrash(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final selectedIds = ids.toSet();
+    final records = await _readAll();
+    var changed = false;
+    for (var i = 0; i < records.length; i++) {
+      final record = records[i];
+      if (selectedIds.contains(record.id) &&
+          record.status != 'deleted' &&
+          record.status != 'pending_delete') {
+        records[i] = record.copyWith(
+          status: 'deleted',
+          pendingRemoteAction: 'trash',
+        );
+        changed = true;
+      }
+    }
+    if (changed) await _writeAll(records);
+  }
+
   Future<void> restore(int id) async {
     final records = await _readAll();
     final idx = records.indexWhere((r) => r.id == id);
@@ -190,6 +225,24 @@ class OfflineAnalysisStorage {
     await _writeAll(records);
   }
 
+  Future<void> restoreMany(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final selectedIds = ids.toSet();
+    final records = await _readAll();
+    var changed = false;
+    for (var i = 0; i < records.length; i++) {
+      final record = records[i];
+      if (selectedIds.contains(record.id) && record.status == 'deleted') {
+        records[i] = record.copyWith(
+          status: 'active',
+          pendingRemoteAction: 'restore',
+        );
+        changed = true;
+      }
+    }
+    if (changed) await _writeAll(records);
+  }
+
   Future<void> markPendingPermanentDelete(int id) async {
     final records = await _readAll();
     final idx = records.indexWhere((r) => r.id == id);
@@ -199,6 +252,23 @@ class OfflineAnalysisStorage {
       pendingRemoteAction: 'delete',
     );
     await _writeAll(records);
+  }
+
+  Future<void> markManyPendingPermanentDelete(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final selectedIds = ids.toSet();
+    final records = await _readAll();
+    var changed = false;
+    for (var i = 0; i < records.length; i++) {
+      if (selectedIds.contains(records[i].id)) {
+        records[i] = records[i].copyWith(
+          status: 'pending_delete',
+          pendingRemoteAction: 'delete',
+        );
+        changed = true;
+      }
+    }
+    if (changed) await _writeAll(records);
   }
 
   Future<void> clearPendingRemoteAction(int id) async {
@@ -233,24 +303,99 @@ class OfflineAnalysisStorage {
     required Map<String, dynamic> data,
   }) async {
     final records = await _readAll();
-    final idx =
-        records.indexWhere((r) => r.uid == uid && r.firestoreDocId == docId);
-    if (idx == -1) return;
+    final remoteSyncId = data['syncId'] as String?;
+    final remoteLocalRecordId = data['localRecordId'];
+    final remoteLocalCreatedAtMs = data['localCreatedAtMs'];
+    final idx = records.indexWhere(
+      (record) =>
+          record.uid == uid &&
+          (record.firestoreDocId == docId ||
+              (remoteSyncId != null && record.syncId == remoteSyncId) ||
+              (remoteLocalRecordId is num &&
+                  remoteLocalCreatedAtMs is num &&
+                  record.id == remoteLocalRecordId.toInt() &&
+                  record.createdAtMs == remoteLocalCreatedAtMs.toInt())),
+    );
+    final diseaseName = data['diseaseName'] as String? ??
+        data['label'] as String? ??
+        data['className'] as String? ??
+        data['result'] as String?;
+    if (diseaseName == null || diseaseName.isEmpty) return;
+
+    final confidenceValue = data['confidence'];
+    final confidence = confidenceValue is num ? confidenceValue.toDouble() : 0.0;
+    final secondaryLabel = data['secondary_label'] as String?;
+    final secondaryConfidenceValue = data['secondary_confidence'];
+    final secondaryConfidence = secondaryConfidenceValue is num
+        ? secondaryConfidenceValue.toDouble()
+        : null;
+    final localImagePath = data['localImagePath'] as String? ??
+        data['imagePath'] as String? ??
+        '';
+    final timestamp = data['localDetectedAt'] ??
+        data['detectedAt'] ??
+        data['timestamp'];
+    final createdAtMs = _remoteTimestampMillis(timestamp);
+    final isTrashed =
+        data['is_trashed'] == true || data['deletedAt'] != null;
+
+    if (idx == -1) {
+      final nextId = records.fold<int>(
+            0,
+            (maxId, record) => record.id > maxId ? record.id : maxId,
+          ) +
+          1;
+      records.add(OfflineAnalysisRecord(
+        id: nextId,
+        uid: uid,
+        diseaseName: diseaseName,
+        confidence: confidence,
+        secondaryLabel: secondaryLabel,
+        secondaryConfidence: secondaryConfidence,
+        localImagePath: localImagePath,
+        status: isTrashed ? 'deleted' : 'active',
+        createdAtMs: createdAtMs,
+        syncId: remoteSyncId,
+        syncStatus: 'synced',
+        firestoreDocId: docId,
+      ));
+      await _writeAll(records);
+      return;
+    }
 
     // A local lifecycle operation wins until its matching remote write has
     // been acknowledged. This prevents Firestore's interim server-timestamp
     // snapshot from undoing an offline or just-submitted trash/restore action.
     if (records[idx].pendingRemoteAction != null) return;
 
-    final deletedAt = data['deletedAt'];
-    final nextStatus = deletedAt == null ? 'active' : 'deleted';
     records[idx] = records[idx].copyWith(
-      diseaseName: data['diseaseName'] as String? ?? records[idx].diseaseName,
-      status: nextStatus,
+      diseaseName: diseaseName,
+      confidence:
+          confidenceValue is num ? confidence : records[idx].confidence,
+      secondaryLabel: secondaryLabel ?? records[idx].secondaryLabel,
+      secondaryConfidence:
+          secondaryConfidence ?? records[idx].secondaryConfidence,
+      localImagePath: localImagePath.isEmpty
+          ? records[idx].localImagePath
+          : localImagePath,
+      createdAtMs: timestamp == null ? records[idx].createdAtMs : createdAtMs,
+      status: isTrashed ? 'deleted' : 'active',
+      firestoreDocId: docId,
       pendingRemoteAction: null,
       syncStatus: 'synced',
     );
     await _writeAll(records);
+  }
+
+  int _remoteTimestampMillis(Object? value) {
+    if (value is Timestamp) return value.toDate().millisecondsSinceEpoch;
+    if (value is DateTime) return value.millisecondsSinceEpoch;
+    if (value is num) return value.toInt();
+    if (value is String) {
+      return DateTime.tryParse(value)?.millisecondsSinceEpoch ??
+          DateTime.now().millisecondsSinceEpoch;
+    }
+    return DateTime.now().millisecondsSinceEpoch;
   }
 
   Future<void> updateSyncStatus({
@@ -266,17 +411,6 @@ class OfflineAnalysisStorage {
       firestoreDocId: firestoreDocId,
       errorMessage: null,
     );
-    await _writeAll(records);
-  }
-
-  Future<void> moveManyToTrash(List<int> ids) async {
-    if (ids.isEmpty) return;
-    final records = await _readAll();
-    for (var i = 0; i < records.length; i++) {
-      if (ids.contains(records[i].id)) {
-        records[i] = records[i].copyWith(status: 'deleted');
-      }
-    }
     await _writeAll(records);
   }
 
@@ -305,8 +439,16 @@ class OfflineAnalysisStorage {
   Future<void> deleteMany(List<int> ids) async {
     if (ids.isEmpty) return;
     final records = await _readAll();
-    records.removeWhere((r) => ids.contains(r.id));
-    await _writeAll(records);
+    final selectedIds = ids.toSet();
+    final updated = records.where((r) => !selectedIds.contains(r.id)).toList();
+    if (updated.length != records.length) await _writeAll(updated);
+  }
+
+  Future<List<OfflineAnalysisRecord>> getRecordsByIds(List<int> ids) async {
+    if (ids.isEmpty) return <OfflineAnalysisRecord>[];
+    final selectedIds = ids.toSet();
+    final records = await _readAll();
+    return records.where((record) => selectedIds.contains(record.id)).toList();
   }
 
   Future<void> deleteTrashForUid(String uid) async {

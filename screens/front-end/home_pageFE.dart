@@ -40,8 +40,6 @@ class _HomePageFEState extends State<HomePageFE>
   bool _isAnalyzing = false;
   bool _isPickingImage = false;
   int? _analysisDurationMs;
-  static const Duration _modelInferenceTimeout = Duration(seconds: 8);
-
   int _targetImageSize() {
     final cores = Platform.numberOfProcessors;
     return cores <= 6 ? 768 : 1024;
@@ -111,12 +109,17 @@ class _HomePageFEState extends State<HomePageFE>
         _analysisDurationMs = analysisDuration;
       });
 
+      Future<void>? saveFuture;
+      Future<void> saveOnce() =>
+          saveFuture ??= _saveAnalysisResultToJson(
+            selectedImageFile,
+            predicted,
+            confidence,
+            result?.secondaryResult?.label,
+            result?.secondaryResult?.confidence,
+          );
       if (isAccepted) {
-        unawaited(_saveAnalysisResultToJson(
-          selectedImageFile,
-          predicted,
-          confidence,
-        ));
+        unawaited(saveOnce());
       }
 
       if (mounted) {
@@ -128,10 +131,7 @@ class _HomePageFEState extends State<HomePageFE>
               diseaseName: predicted,
               onAnalyzedAnotherImage: _resetToHome,
               onBackToHome: _resetToHome,
-              onSaveResult: () async {
-                await _saveAnalysisResultToJson(
-                    selectedImageFile, predicted, confidence);
-              },
+              onSaveResult: saveOnce,
             ),
           ),
         );
@@ -150,7 +150,12 @@ class _HomePageFEState extends State<HomePageFE>
   }
 
   Future<void> _saveAnalysisResultToJson(
-      File imageFile, String diseaseName, double confidence) async {
+    File imageFile,
+    String diseaseName,
+    double confidence,
+    String? secondaryLabel,
+    double? secondaryConfidence,
+  ) async {
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
@@ -170,6 +175,8 @@ class _HomePageFEState extends State<HomePageFE>
         uid: uid,
         diseaseName: diseaseName,
         confidence: confidence,
+        secondaryLabel: secondaryLabel,
+        secondaryConfidence: secondaryConfidence,
         localImagePath: localImagePath,
       );
 

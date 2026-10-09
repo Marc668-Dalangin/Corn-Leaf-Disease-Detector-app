@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:prototype/services/yolo_detector.dart';
@@ -53,7 +52,7 @@ Future<void> runInferenceDebug() async {
             'Argmax probability: ${infer.topLabelConfidence.toStringAsFixed(6)}');
         debugPrint('Inference complete.');
       } finally {
-        await tmp.delete().catchError((_) {});
+        await tmp.delete().catchError((Object _) => tmp);
       }
     } catch (e) {
       debugPrint('Error testing $assetPath: $e');
