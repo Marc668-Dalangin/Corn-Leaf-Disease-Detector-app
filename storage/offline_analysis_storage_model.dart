@@ -13,7 +13,11 @@ class OfflineAnalysisRecord {
     this.errorMessage,
     this.syncStatus = 'pending',
     this.firestoreDocId,
+    this.firestoreCollection = 'detections',
     this.pendingRemoteAction,
+    this.symptoms = const <String>[],
+    this.recommendations = const <String>[],
+    this.imageUrl,
   });
 
   final int id;
@@ -29,7 +33,11 @@ class OfflineAnalysisRecord {
   final String? errorMessage;
   final String syncStatus;
   final String? firestoreDocId;
+  final String firestoreCollection;
   final String? pendingRemoteAction;
+  final List<String> symptoms;
+  final List<String> recommendations;
+  final String? imageUrl;
 
   OfflineAnalysisRecord copyWith({
     int? id,
@@ -45,7 +53,11 @@ class OfflineAnalysisRecord {
     String? errorMessage,
     String? syncStatus,
     String? firestoreDocId,
+    String? firestoreCollection,
     String? pendingRemoteAction,
+    List<String>? symptoms,
+    List<String>? recommendations,
+    String? imageUrl,
   }) {
     return OfflineAnalysisRecord(
       id: id ?? this.id,
@@ -61,13 +73,18 @@ class OfflineAnalysisRecord {
       errorMessage: errorMessage ?? this.errorMessage,
       syncStatus: syncStatus ?? this.syncStatus,
       firestoreDocId: firestoreDocId ?? this.firestoreDocId,
+      firestoreCollection: firestoreCollection ?? this.firestoreCollection,
       pendingRemoteAction: pendingRemoteAction ?? this.pendingRemoteAction,
+      symptoms: symptoms ?? this.symptoms,
+      recommendations: recommendations ?? this.recommendations,
+      imageUrl: imageUrl ?? this.imageUrl,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'uid': uid,
+        'userId': uid,
         'diseaseName': diseaseName,
         'confidence': confidence,
         'secondary_label': secondaryLabel,
@@ -75,11 +92,16 @@ class OfflineAnalysisRecord {
         'localImagePath': localImagePath,
         'status': status,
         'createdAtMs': createdAtMs,
+        'timestamp': createdAtMs,
         'syncId': syncId,
         'errorMessage': errorMessage,
         'syncStatus': syncStatus,
         'firestoreDocId': firestoreDocId,
+        'firestoreCollection': firestoreCollection,
         'pendingRemoteAction': pendingRemoteAction,
+        'symptoms': symptoms,
+        'recommendations': recommendations,
+        'imageUrl': imageUrl,
       };
 
   factory OfflineAnalysisRecord.fromJson(Map<String, dynamic> json) {
@@ -87,7 +109,7 @@ class OfflineAnalysisRecord {
         json['secondary_confidence'] ?? json['secondaryConfidence'];
     return OfflineAnalysisRecord(
       id: (json['id'] as num).toInt(),
-      uid: json['uid'] as String,
+      uid: (json['uid'] ?? json['userId']) as String,
       diseaseName: json['diseaseName'] as String,
       confidence: (json['confidence'] as num).toDouble(),
       secondaryLabel:
@@ -97,12 +119,22 @@ class OfflineAnalysisRecord {
           : null,
       localImagePath: json['localImagePath'] as String,
       status: json['status'] as String,
-      createdAtMs: (json['createdAtMs'] as num).toInt(),
+      createdAtMs: ((json['createdAtMs'] ?? json['timestamp']) as num).toInt(),
       syncId: json['syncId'] as String?,
       errorMessage: json['errorMessage'] as String?,
       syncStatus: json['syncStatus'] as String? ?? 'pending',
       firestoreDocId: json['firestoreDocId'] as String?,
+      firestoreCollection: json['firestoreCollection'] as String? ??
+          (json['firestoreDocId'] != null ? 'detection_history' : 'detections'),
       pendingRemoteAction: json['pendingRemoteAction'] as String?,
+      symptoms: (json['symptoms'] as List<dynamic>? ?? const <dynamic>[])
+          .whereType<String>()
+          .toList(growable: false),
+      recommendations:
+          (json['recommendations'] as List<dynamic>? ?? const <dynamic>[])
+              .whereType<String>()
+              .toList(growable: false),
+      imageUrl: json['imageUrl'] as String?,
     );
   }
 }

@@ -9,18 +9,18 @@ import '../../widgets/camera_button.dart';
 
 import '../../widgets/image_display.dart';
 import '../../widgets/upload_button.dart';
-import '../../widgets/results_section.dart';
 import '../../widgets/app_loading_overlay.dart';
 
 import 'analysis_result_pageFE.dart';
 import '../login_page.dart';
-import '../../main.dart';
 
 import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_image_store.dart';
 import '../../storage/offline_sync_service.dart';
 import '../../services/analysis_result_view_model.dart';
+import '../../services/detection_image_upload_service.dart';
 import '../../services/yolo_detector.dart';
+import '../../data/disease_data.dart';
 
 class HomePageFE extends StatefulWidget {
   const HomePageFE({super.key});
@@ -70,6 +70,18 @@ class _HomePageFEState extends State<HomePageFE>
       if (pickedFile == null) return;
 
       final selectedImageFile = File(pickedFile.path);
+      try {
+        DetectionImageUploadService.validateImageExtension(
+          selectedImageFile.path,
+        );
+      } on FormatException catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(error.message.toString())),
+          );
+        }
+        return;
+      }
 
       setState(() {
         imageFile = null;
@@ -110,8 +122,7 @@ class _HomePageFEState extends State<HomePageFE>
       });
 
       Future<void>? saveFuture;
-      Future<void> saveOnce() =>
-          saveFuture ??= _saveAnalysisResultToJson(
+      Future<void> saveOnce() => saveFuture ??= _saveAnalysisResultToJson(
             selectedImageFile,
             predicted,
             confidence,
@@ -146,6 +157,13 @@ class _HomePageFEState extends State<HomePageFE>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Image analysis failed: $e')),
       );
+    } finally {
+      _isPickingImage = false;
+      if (mounted && _isAnalyzing) {
+        setState(() {
+          _isAnalyzing = false;
+        });
+      }
     }
   }
 
@@ -168,8 +186,15 @@ class _HomePageFEState extends State<HomePageFE>
 
     try {
       final uid = user.uid;
-      final localImagePath = await OfflineImageStore.instance
-          .saveImageFile(sourceImage: imageFile, uid: uid);
+      var localImagePath = imageFile.path;
+      try {
+        localImagePath = await OfflineImageStore.instance
+            .saveImageFile(sourceImage: imageFile, uid: uid);
+      } catch (error, stackTrace) {
+        debugPrint('Could not cache detection image locally: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+      final diseaseDetails = DiseaseData.forName(diseaseName).en;
 
       await OfflineAnalysisStorage.instance.insertPending(
         uid: uid,
@@ -178,24 +203,35 @@ class _HomePageFEState extends State<HomePageFE>
         secondaryLabel: secondaryLabel,
         secondaryConfidence: secondaryConfidence,
         localImagePath: localImagePath,
+        symptoms: diseaseDetails.symptoms,
+        recommendations: diseaseDetails.management,
       );
-
-      // Best-effort background sync. Local save should succeed even without cloud.
-      unawaited(OfflineSyncService.instance.syncPending());
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Saved locally.'),
+            content: Text(
+              'Result saved on this device. Cloud sync is running in the background.',
+            ),
           ),
         );
       }
+      unawaited(_syncPendingInBackground());
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to save result: $e')),
         );
       }
+    }
+  }
+
+  Future<void> _syncPendingInBackground() async {
+    try {
+      await OfflineSyncService.instance.syncPendingRecords();
+    } catch (error, stackTrace) {
+      debugPrint('Cloud sync failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
     }
   }
 
@@ -250,7 +286,7 @@ class _HomePageFEState extends State<HomePageFE>
 
   Future<void> _syncLegacyPendingResults() async {
     try {
-      await OfflineSyncService.instance.syncPending();
+      await OfflineSyncService.instance.syncPendingRecords();
     } catch (e) {
       debugPrint('Legacy pending sync failed: $e');
     }
@@ -318,48 +354,7 @@ class _HomePageFEState extends State<HomePageFE>
 
     if (confirm == true) {
       await FirebaseAuth.instance.signOut();
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const AuthWrapper()),
-        );
-      }
     }
-  }
-
-  Future<void> _showThemeDialog() async {
-    final appState = App.of(context);
-    if (appState == null) return;
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Choose Theme'),
-          content: const Text('Select Light or Dark mode.'),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                await appState.setThemeMode(ThemeMode.light);
-                if (!dialogContext.mounted) return;
-                Navigator.of(dialogContext).pop();
-                _closeDrawer();
-              },
-              child: const Text('Light'),
-            ),
-            TextButton(
-              onPressed: () async {
-                await appState.setThemeMode(ThemeMode.dark);
-                if (!dialogContext.mounted) return;
-                Navigator.of(dialogContext).pop();
-                _closeDrawer();
-              },
-              child: const Text('Dark'),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   double _uiScale(BuildContext context) {
@@ -507,20 +502,28 @@ class _HomePageFEState extends State<HomePageFE>
                             ),
                           ),
                         SizedBox(height: 12 * uiScale),
-                        Column(
-                          children: [
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: 20 * uiScale),
-                              child: Container(
-                                width: double.infinity,
-                                height: 1,
-                                color: const Color(0xFFE0E0E0),
-                              ),
-                            ),
-                            SizedBox(height: 6 * uiScale),
-                            const ResultsSection(),
-                          ],
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 20 * uiScale,
+                          ),
+                          child: Container(
+                            width: double.infinity,
+                            height: 1,
+                            color: const Color(0xFFE0E0E0),
+                          ),
+                        ),
+                        SizedBox(height: 18 * uiScale),
+                        Card(
+                          margin: EdgeInsets.symmetric(
+                            horizontal: 20 * uiScale,
+                          ),
+                          child: ListTile(
+                            leading: const Icon(Icons.history),
+                            title: const Text('View Detection History'),
+                            trailing: const Icon(Icons.arrow_forward_ios),
+                            onTap: () =>
+                                Navigator.of(context).pushNamed('/history'),
+                          ),
                         ),
                       ],
                     ),
@@ -607,6 +610,21 @@ class _HomePageFEState extends State<HomePageFE>
                               const SizedBox(height: 16),
                               const Spacer(),
                               const Divider(height: 1),
+                              ListTile(
+                                leading: const Icon(Icons.history),
+                                title: Text(
+                                  'History',
+                                  style: TextStyle(
+                                    color: onSurface,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                onTap: () {
+                                  Navigator.of(context).pushNamed('/history');
+                                  _closeDrawer();
+                                },
+                              ),
                               ListTile(
                                 leading: const Icon(Icons.settings),
                                 title: Text(

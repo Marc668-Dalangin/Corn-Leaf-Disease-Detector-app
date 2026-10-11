@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as developer;
+import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -78,7 +79,7 @@ class _ResultsSectionState extends State<ResultsSection> {
 
     if (!mounted) return;
     final hasChangedUser = _currentUid != uid;
-    final shouldShowLoading = _results.isEmpty || hasChangedUser;
+    final shouldShowLoading = _results.isEmpty && hasChangedUser;
     setState(() {
       if (hasChangedUser) _results = <OfflineAnalysisRecord>[];
       _currentUid = uid;
@@ -96,6 +97,7 @@ class _ResultsSectionState extends State<ResultsSection> {
         _results = uniqueResults.values.toList(growable: false);
         _isLoadingResults = false;
       });
+      unawaited(_syncCloudHistoryInBackground());
     } catch (error) {
       if (!mounted || generation != _refreshGeneration) return;
       developer.log('Failed to refresh recent results', error: error);
@@ -103,6 +105,27 @@ class _ResultsSectionState extends State<ResultsSection> {
         _currentUid = uid;
         _isLoadingResults = false;
       });
+    }
+  }
+
+  Future<void> _syncCloudHistoryInBackground() async {
+    try {
+      await OfflineSyncService.instance.syncPendingRecords();
+    } catch (error, stackTrace) {
+      developer.log(
+        'Background detection sync failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+    try {
+      await OfflineSyncService.instance.syncUserHistory();
+    } catch (error, stackTrace) {
+      developer.log(
+        'Background history recovery failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
   }
 
@@ -227,7 +250,7 @@ class _ResultsSectionState extends State<ResultsSection> {
             children: [
               Expanded(
                 child: Text(
-                  'Recent Results',
+                  'Detection History',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onSurface,
@@ -277,117 +300,226 @@ class _ResultsSectionState extends State<ResultsSection> {
               ],
             ),
           ),
-        ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: localResults.length,
-          itemBuilder: (context, index) {
-            final item = localResults[index];
-            final diseaseName = item.diseaseName;
-            final formattedDate = _formatDateTime(
-              DateTime.fromMillisecondsSinceEpoch(item.createdAtMs),
-            );
+        ..._buildGroupedHistoryRows(localResults, colorScheme),
+      ],
+    );
+  }
 
-            final isSelected = _selectedResultIds.contains(item.id);
+  List<Widget> _buildGroupedHistoryRows(
+    List<OfflineAnalysisRecord> records,
+    ColorScheme colorScheme,
+  ) {
+    final groupedRecords = <DateTime, List<OfflineAnalysisRecord>>{};
+    for (final record in records) {
+      final detectedAt =
+          DateTime.fromMillisecondsSinceEpoch(record.createdAtMs);
+      final date = DateTime(detectedAt.year, detectedAt.month, detectedAt.day);
+      groupedRecords.putIfAbsent(date, () => <OfflineAnalysisRecord>[]);
+      groupedRecords[date]!.add(record);
+    }
 
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              child: Card(
-                elevation: 1,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+    final dates = groupedRecords.keys.toList()
+      ..sort((first, second) => second.compareTo(first));
+    final rows = <Widget>[];
+    for (final date in dates) {
+      final recordsForDate = groupedRecords[date]!
+        ..sort(
+            (first, second) => second.createdAtMs.compareTo(first.createdAtMs));
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+          child: Text(
+            _formatDateHeader(date),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colorScheme.onSurface,
                 ),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  onTap: () {
-                    if (_isSelectionMode) {
-                      setState(() {
-                        if (isSelected) {
-                          _selectedResultIds.remove(item.id);
-                        } else {
-                          _selectedResultIds.add(item.id);
-                        }
-                      });
-                      return;
-                    }
+          ),
+        ),
+      );
+      rows.addAll(recordsForDate.map((record) => _buildHistoryCard(
+            record,
+            colorScheme,
+          )));
+    }
+    return rows;
+  }
 
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => AnalysisDescriptionPage(
-                          diseaseName: diseaseName,
-                          localImagePath: item.localImagePath,
-                          primaryConfidence: item.confidence,
-                          secondaryLabel: item.secondaryLabel,
-                          secondaryConfidence: item.secondaryConfidence,
-                        ),
-                      ),
-                    );
-                  },
-                  leading: _isSelectionMode
-                      ? Checkbox(
-                          value: isSelected,
-                          onChanged: (_) {
-                            setState(() {
-                              if (isSelected) {
-                                _selectedResultIds.remove(item.id);
-                              } else {
-                                _selectedResultIds.add(item.id);
-                              }
-                            });
-                          },
-                        )
-                      : Container(
-                          width: 50,
-                          height: 50,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF3BA745),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(
-                            Icons.eco,
-                            color: Colors.white,
-                            size: 28,
-                          ),
-                        ),
-                  title: Text(
-                    '$diseaseName — ${(item.confidence * 100).round()}%',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                  subtitle: Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      formattedDate,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  trailing: _isSelectionMode
-                      ? null
-                      : IconButton(
-                          icon: const Icon(
-                            Icons.delete_outline,
-                            color: Colors.red,
-                            size: 20,
-                          ),
-                          onPressed: () => _confirmAndDeleteLocalResults(
-                            [item.id],
-                          ),
-                        ),
+  String _formatDateHeader(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (date == today) return 'Today';
+    if (date == today.subtract(const Duration(days: 1))) return 'Yesterday';
+
+    const months = <String>[
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return '${months[date.month - 1]} ${date.day}, ${date.year}';
+  }
+
+  Widget _buildHistoryCard(
+    OfflineAnalysisRecord item,
+    ColorScheme colorScheme,
+  ) {
+    final diseaseName = item.diseaseName;
+    final formattedDate = _formatDateTime(
+      DateTime.fromMillisecondsSinceEpoch(item.createdAtMs),
+    );
+    final isSelected = _selectedResultIds.contains(item.id);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      child: Card(
+        elevation: 1,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
+          onTap: () {
+            if (_isSelectionMode) {
+              setState(() {
+                if (isSelected) {
+                  _selectedResultIds.remove(item.id);
+                } else {
+                  _selectedResultIds.add(item.id);
+                }
+              });
+              return;
+            }
+
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => AnalysisDescriptionPage(
+                  diseaseName: diseaseName,
+                  localImagePath:
+                      item.localImagePath.isEmpty ? null : item.localImagePath,
+                  imageUrl: item.imageUrl,
+                  primaryConfidence: item.confidence,
+                  secondaryLabel: item.secondaryLabel,
+                  secondaryConfidence: item.secondaryConfidence,
                 ),
               ),
             );
           },
+          leading: _isSelectionMode
+              ? Checkbox(
+                  value: isSelected,
+                  onChanged: (_) {
+                    setState(() {
+                      if (isSelected) {
+                        _selectedResultIds.remove(item.id);
+                      } else {
+                        _selectedResultIds.add(item.id);
+                      }
+                    });
+                  },
+                )
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 50,
+                    height: 50,
+                    child: _buildResultThumbnail(item),
+                  ),
+                ),
+          title: Text(
+            '$diseaseName — ${(item.confidence * 100).round()}%',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 15,
+              color: colorScheme.onSurface,
+            ),
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              formattedDate,
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          trailing: _isSelectionMode
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildSyncStatusIndicator(item),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: Colors.red,
+                        size: 20,
+                      ),
+                      onPressed: () => _confirmAndDeleteLocalResults([item.id]),
+                    ),
+                  ],
+                ),
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _buildResultThumbnail(OfflineAnalysisRecord record) {
+    Widget brokenImage() => const ColoredBox(
+          color: Color(0xFFE8ECE8),
+          child: Center(child: Icon(Icons.broken_image)),
+        );
+
+    if (record.imageUrl != null && record.imageUrl!.isNotEmpty) {
+      return Image.network(
+        record.imageUrl!,
+        fit: BoxFit.cover,
+        loadingBuilder: (context, child, progress) => progress == null
+            ? child
+            : const Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+        errorBuilder: (context, error, stackTrace) => brokenImage(),
+      );
+    }
+
+    if (record.localImagePath.isNotEmpty) {
+      return Image.file(
+        File(record.localImagePath),
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => brokenImage(),
+      );
+    }
+    return brokenImage();
+  }
+
+  Widget _buildSyncStatusIndicator(OfflineAnalysisRecord record) {
+    final (icon, color, label) = switch (record.syncStatus) {
+      'synced' => (Icons.cloud_done_outlined, Colors.green, 'Synced'),
+      'uploading' => (Icons.cloud_sync_outlined, Colors.blue, 'Syncing'),
+      _ => (Icons.cloud_queue_outlined, Colors.grey, 'Pending sync'),
+    };
+
+    return Tooltip(
+      message: label,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Icon(icon, color: color, size: 20),
+      ),
     );
   }
 

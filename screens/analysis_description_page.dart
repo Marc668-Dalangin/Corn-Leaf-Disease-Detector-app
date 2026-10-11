@@ -70,13 +70,22 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.localImagePath != null)
+              if (widget.imageUrl != null && widget.imageUrl!.isNotEmpty)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.file(
-                    File(widget.localImagePath!),
+                  child: Image.network(
+                    widget.imageUrl!,
                     fit: BoxFit.cover,
                     height: 220,
+                    loadingBuilder: (context, child, progress) =>
+                        progress == null
+                            ? child
+                            : const SizedBox(
+                                height: 220,
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
                     errorBuilder: (context, error, stackTrace) {
                       return const SizedBox(
                         height: 220,
@@ -85,11 +94,12 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
                     },
                   ),
                 )
-              else if (widget.imageUrl != null)
+              else if (widget.localImagePath != null &&
+                  widget.localImagePath!.isNotEmpty)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.network(
-                    widget.imageUrl!,
+                  child: Image.file(
+                    File(widget.localImagePath!),
                     fit: BoxFit.cover,
                     height: 220,
                     errorBuilder: (context, error, stackTrace) {

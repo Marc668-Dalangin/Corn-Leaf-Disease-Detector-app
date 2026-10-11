@@ -91,6 +91,8 @@ class OfflineAnalysisStorage {
     String? secondaryLabel,
     double? secondaryConfidence,
     required String localImagePath,
+    List<String> symptoms = const <String>[],
+    List<String> recommendations = const <String>[],
   }) async {
     final records = await _readAll();
     final nextId =
@@ -104,6 +106,8 @@ class OfflineAnalysisStorage {
       secondaryLabel: secondaryLabel,
       secondaryConfidence: secondaryConfidence,
       localImagePath: localImagePath,
+      symptoms: symptoms,
+      recommendations: recommendations,
       status: 'pending',
       createdAtMs: DateTime.now().millisecondsSinceEpoch,
       syncId: _newSyncId(),
@@ -144,14 +148,13 @@ class OfflineAnalysisStorage {
     return filtered;
   }
 
-  Future<List<OfflineAnalysisRecord>> getPending() async {
+  Future<List<OfflineAnalysisRecord>> getPending({required String uid}) async {
     final records = await _readAll();
     final filtered = records
-        .where((r) =>
-            r.status == 'pending' ||
-            (r.status == 'deleted' &&
-                r.firestoreDocId == null &&
-                r.pendingRemoteAction == 'trash'))
+        .where((record) =>
+            record.uid == uid &&
+            record.syncStatus != 'synced' &&
+            record.status != 'pending_delete')
         .toList();
     filtered.sort((a, b) => a.createdAtMs.compareTo(b.createdAtMs));
     return filtered;
@@ -301,6 +304,7 @@ class OfflineAnalysisStorage {
     required String uid,
     required String docId,
     required Map<String, dynamic> data,
+    String firestoreCollection = 'detections',
   }) async {
     final records = await _readAll();
     final remoteSyncId = data['syncId'] as String?;
@@ -309,7 +313,8 @@ class OfflineAnalysisStorage {
     final idx = records.indexWhere(
       (record) =>
           record.uid == uid &&
-          (record.firestoreDocId == docId ||
+          ((record.firestoreDocId == docId &&
+                  record.firestoreCollection == firestoreCollection) ||
               (remoteSyncId != null && record.syncId == remoteSyncId) ||
               (remoteLocalRecordId is num &&
                   remoteLocalCreatedAtMs is num &&
@@ -323,21 +328,24 @@ class OfflineAnalysisStorage {
     if (diseaseName == null || diseaseName.isEmpty) return;
 
     final confidenceValue = data['confidence'];
-    final confidence = confidenceValue is num ? confidenceValue.toDouble() : 0.0;
+    final confidence =
+        confidenceValue is num ? confidenceValue.toDouble() : 0.0;
     final secondaryLabel = data['secondary_label'] as String?;
     final secondaryConfidenceValue = data['secondary_confidence'];
     final secondaryConfidence = secondaryConfidenceValue is num
         ? secondaryConfidenceValue.toDouble()
         : null;
-    final localImagePath = data['localImagePath'] as String? ??
-        data['imagePath'] as String? ??
-        '';
+    final localImagePath =
+        data['localImagePath'] as String? ?? data['imagePath'] as String? ?? '';
+    final imageUrl = data['imageUrl'] as String?;
+    final symptoms = _stringList(data['symptoms']);
+    final recommendations = _stringList(data['recommendations']);
     final timestamp = data['localDetectedAt'] ??
+        data['timestamp'] ??
         data['detectedAt'] ??
-        data['timestamp'];
+        data['createdAt'];
     final createdAtMs = _remoteTimestampMillis(timestamp);
-    final isTrashed =
-        data['is_trashed'] == true || data['deletedAt'] != null;
+    final isTrashed = data['is_trashed'] == true || data['deletedAt'] != null;
 
     if (idx == -1) {
       final nextId = records.fold<int>(
@@ -358,6 +366,10 @@ class OfflineAnalysisStorage {
         syncId: remoteSyncId,
         syncStatus: 'synced',
         firestoreDocId: docId,
+        firestoreCollection: firestoreCollection,
+        symptoms: symptoms,
+        recommendations: recommendations,
+        imageUrl: imageUrl,
       ));
       await _writeAll(records);
       return;
@@ -370,21 +382,30 @@ class OfflineAnalysisStorage {
 
     records[idx] = records[idx].copyWith(
       diseaseName: diseaseName,
-      confidence:
-          confidenceValue is num ? confidence : records[idx].confidence,
+      confidence: confidenceValue is num ? confidence : records[idx].confidence,
       secondaryLabel: secondaryLabel ?? records[idx].secondaryLabel,
       secondaryConfidence:
           secondaryConfidence ?? records[idx].secondaryConfidence,
-      localImagePath: localImagePath.isEmpty
-          ? records[idx].localImagePath
-          : localImagePath,
+      localImagePath:
+          localImagePath.isEmpty ? records[idx].localImagePath : localImagePath,
       createdAtMs: timestamp == null ? records[idx].createdAtMs : createdAtMs,
       status: isTrashed ? 'deleted' : 'active',
       firestoreDocId: docId,
+      firestoreCollection: firestoreCollection,
       pendingRemoteAction: null,
       syncStatus: 'synced',
+      symptoms: symptoms.isEmpty ? records[idx].symptoms : symptoms,
+      recommendations: recommendations.isEmpty
+          ? records[idx].recommendations
+          : recommendations,
+      imageUrl: imageUrl ?? records[idx].imageUrl,
     );
     await _writeAll(records);
+  }
+
+  List<String> _stringList(Object? value) {
+    if (value is! List) return const <String>[];
+    return value.whereType<String>().toList(growable: false);
   }
 
   int _remoteTimestampMillis(Object? value) {
@@ -402,6 +423,7 @@ class OfflineAnalysisStorage {
     required int id,
     required String syncStatus,
     String? firestoreDocId,
+    String? firestoreCollection,
   }) async {
     final records = await _readAll();
     final idx = records.indexWhere((r) => r.id == id);
@@ -409,8 +431,20 @@ class OfflineAnalysisStorage {
     records[idx] = records[idx].copyWith(
       syncStatus: syncStatus,
       firestoreDocId: firestoreDocId,
+      firestoreCollection: firestoreCollection,
       errorMessage: null,
     );
+    await _writeAll(records);
+  }
+
+  Future<void> updateImageUrl({
+    required int id,
+    required String imageUrl,
+  }) async {
+    final records = await _readAll();
+    final idx = records.indexWhere((record) => record.id == id);
+    if (idx == -1) return;
+    records[idx] = records[idx].copyWith(imageUrl: imageUrl);
     await _writeAll(records);
   }
 

@@ -11,10 +11,21 @@ class DetectionHistoryFirestoreService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> _historyRef(String uid) {
+    return _firestore.collection('users').doc(uid).collection('detections');
+  }
+
+  CollectionReference<Map<String, dynamic>> _legacyHistoryRef(String uid) {
     return _firestore
         .collection('users')
         .doc(uid)
         .collection('detection_history');
+  }
+
+  Future<QuerySnapshot<Map<String, dynamic>>> fetchHistory({
+    required String uid,
+    bool includeLegacy = false,
+  }) {
+    return (includeLegacy ? _legacyHistoryRef(uid) : _historyRef(uid)).get();
   }
 
   Future<String> saveRecord({
@@ -23,12 +34,19 @@ class DetectionHistoryFirestoreService {
   }) async {
     final localDetectedAt =
         DateTime.fromMillisecondsSinceEpoch(record.createdAtMs);
-    final stableId = record.syncId ?? 'legacy_${record.createdAtMs}_${record.id}';
+    final stableId =
+        record.syncId ?? 'legacy_${record.createdAtMs}_${record.id}';
     final docRef = _historyRef(uid).doc(stableId);
     await docRef.set({
       'uid': uid,
+      'userId': uid,
+      'firestoreCollection': 'detections',
       'diseaseName': record.diseaseName,
       'confidence': record.confidence,
+      'timestamp': Timestamp.fromDate(localDetectedAt),
+      'symptoms': record.symptoms,
+      'recommendations': record.recommendations,
+      'imageUrl': record.imageUrl,
       'secondary_label': record.secondaryLabel,
       'secondary_confidence': record.secondaryConfidence,
       'localImagePath': record.localImagePath,
@@ -47,8 +65,9 @@ class DetectionHistoryFirestoreService {
   Future<void> markRecordDeleted({
     required String uid,
     required String docId,
+    String collection = 'detections',
   }) async {
-    await _historyRef(uid).doc(docId).update({
+    await _refFor(uid, collection).doc(docId).update({
       'is_trashed': true,
       'deletedAt': FieldValue.serverTimestamp(),
     });
@@ -57,8 +76,9 @@ class DetectionHistoryFirestoreService {
   Future<void> restoreRecord({
     required String uid,
     required String docId,
+    String collection = 'detections',
   }) async {
-    await _historyRef(uid).doc(docId).update({
+    await _refFor(uid, collection).doc(docId).update({
       'is_trashed': false,
       'deletedAt': FieldValue.delete(),
     });
@@ -67,8 +87,18 @@ class DetectionHistoryFirestoreService {
   Future<void> deleteRecord({
     required String uid,
     required String docId,
+    String collection = 'detections',
   }) async {
-    await _historyRef(uid).doc(docId).delete();
+    await _refFor(uid, collection).doc(docId).delete();
+  }
+
+  CollectionReference<Map<String, dynamic>> _refFor(
+    String uid,
+    String collection,
+  ) {
+    return collection == 'detection_history'
+        ? _legacyHistoryRef(uid)
+        : _historyRef(uid);
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> watchHistory({
