@@ -9,7 +9,9 @@ import 'forgot_password_page.dart';
 import '../theme/app_theme.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  final String? successMessage;
+
+  const LoginPage({super.key, this.successMessage});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -19,6 +21,20 @@ class _LoginPageState extends State<LoginPage> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   bool _isLoggingIn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final successMessage = widget.successMessage;
+    if (successMessage != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(successMessage)),
+        );
+      });
+    }
+  }
 
   Future<String?> _resolveLoginEmail(String identifier) async {
     if (identifier.contains('@')) {

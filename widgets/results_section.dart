@@ -5,11 +5,13 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../services/detection_image_upload_service.dart';
 import '../screens/analysis_description_page.dart';
 import '../storage/offline_analysis_storage.dart';
 import '../storage/offline_analysis_storage_model.dart';
 import '../storage/offline_sync_service.dart';
 import 'app_loading_overlay.dart';
+import 'result_image_preview.dart';
 
 class ResultsSection extends StatefulWidget {
   const ResultsSection({super.key});
@@ -28,13 +30,14 @@ class _ResultsSectionState extends State<ResultsSection> {
   StreamSubscription<void>? _storageSubscription;
   StreamSubscription<User?>? _authSubscription;
   int _refreshGeneration = 0;
+  String? _cloudSyncStartedForUid;
 
   @override
   void initState() {
     super.initState();
-    _refreshResults();
-    _authSubscription = _auth.authStateChanges().listen((_) {
-      _refreshResults(force: true);
+    _refreshResults(syncCloud: true);
+    _authSubscription = _auth.authStateChanges().listen((user) {
+      _refreshResults(force: true, syncCloud: user != null);
     });
     _storageSubscription = OfflineAnalysisStorage.instance.changes.listen((_) {
       if (!mounted) return;
@@ -59,7 +62,10 @@ class _ResultsSectionState extends State<ResultsSection> {
     return OfflineAnalysisStorage.instance.getByUid(uid: uid);
   }
 
-  Future<void> _refreshResults({bool force = false}) async {
+  Future<void> _refreshResults({
+    bool force = false,
+    bool syncCloud = false,
+  }) async {
     final user = _auth.currentUser;
     final uid = user?.uid;
 
@@ -97,7 +103,10 @@ class _ResultsSectionState extends State<ResultsSection> {
         _results = uniqueResults.values.toList(growable: false);
         _isLoadingResults = false;
       });
-      unawaited(_syncCloudHistoryInBackground());
+      if (syncCloud && _cloudSyncStartedForUid != uid) {
+        _cloudSyncStartedForUid = uid;
+        unawaited(_syncCloudHistoryInBackground());
+      }
     } catch (error) {
       if (!mounted || generation != _refreshGeneration) return;
       developer.log('Failed to refresh recent results', error: error);
@@ -404,9 +413,10 @@ class _ResultsSectionState extends State<ResultsSection> {
               MaterialPageRoute(
                 builder: (_) => AnalysisDescriptionPage(
                   diseaseName: diseaseName,
-                  localImagePath:
-                      item.localImagePath.isEmpty ? null : item.localImagePath,
+                  localImagePath: item.localImagePath,
                   imageUrl: item.imageUrl,
+                  imageBase64: item.imageBase64,
+                  syncStatus: item.syncStatus,
                   primaryConfidence: item.confidence,
                   secondaryLabel: item.secondaryLabel,
                   secondaryConfidence: item.secondaryConfidence,
@@ -445,81 +455,72 @@ class _ResultsSectionState extends State<ResultsSection> {
           ),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              formattedDate,
-              style: TextStyle(
-                fontSize: 12,
-                color: colorScheme.onSurfaceVariant,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  formattedDate,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                if (!_hasLocalImage(item) &&
+                    (item.imageBase64 == null || item.imageBase64!.isEmpty) &&
+                    !DetectionImageUploadService.isValidHttpsDownloadUrl(
+                      item.imageUrl,
+                    ))
+                  const Text(
+                    'Image not backed up before clear',
+                    style: TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+              ],
             ),
           ),
-          trailing: _isSelectionMode
-              ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildSyncStatusIndicator(item),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        color: Colors.red,
-                        size: 20,
-                      ),
-                      onPressed: () => _confirmAndDeleteLocalResults([item.id]),
-                    ),
-                  ],
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildSyncStatusIndicator(item),
+              if (!_isSelectionMode)
+                IconButton(
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: Colors.red,
+                    size: 20,
+                  ),
+                  onPressed: () => _confirmAndDeleteLocalResults([item.id]),
                 ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildResultThumbnail(OfflineAnalysisRecord record) {
-    Widget brokenImage() => const ColoredBox(
-          color: Color(0xFFE8ECE8),
-          child: Center(child: Icon(Icons.broken_image)),
-        );
+    return ResultImagePreview(
+      localImagePath: record.localImagePath,
+      imageUrl: record.imageUrl,
+      imageBase64: record.imageBase64,
+      syncStatus: record.syncStatus,
+      height: 50,
+      loadingIndicatorSize: 20,
+    );
+  }
 
-    if (record.imageUrl != null && record.imageUrl!.isNotEmpty) {
-      return Image.network(
-        record.imageUrl!,
-        fit: BoxFit.cover,
-        loadingBuilder: (context, child, progress) => progress == null
-            ? child
-            : const Center(
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-        errorBuilder: (context, error, stackTrace) => brokenImage(),
-      );
+  bool _hasLocalImage(OfflineAnalysisRecord record) {
+    final localImagePath = record.localImagePath;
+    if (localImagePath == null || localImagePath.isEmpty) return false;
+    try {
+      return File(localImagePath).existsSync();
+    } on FileSystemException {
+      return false;
     }
-
-    if (record.localImagePath.isNotEmpty) {
-      return Image.file(
-        File(record.localImagePath),
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => brokenImage(),
-      );
-    }
-    return brokenImage();
   }
 
   Widget _buildSyncStatusIndicator(OfflineAnalysisRecord record) {
-    final (icon, color, label) = switch (record.syncStatus) {
-      'synced' => (Icons.cloud_done_outlined, Colors.green, 'Synced'),
-      'uploading' => (Icons.cloud_sync_outlined, Colors.blue, 'Syncing'),
-      _ => (Icons.cloud_queue_outlined, Colors.grey, 'Pending sync'),
-    };
-
-    return Tooltip(
-      message: label,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Icon(icon, color: color, size: 20),
-      ),
+    return _SyncStatusIndicator(
+      syncStatus: record.syncStatus,
     );
   }
 
@@ -568,5 +569,49 @@ class _ResultsSectionState extends State<ResultsSection> {
     }
 
     return _buildLocalFallbackResults(uid);
+  }
+}
+
+class _SyncStatusIndicator extends StatefulWidget {
+  const _SyncStatusIndicator({required this.syncStatus});
+
+  final String syncStatus;
+
+  @override
+  State<_SyncStatusIndicator> createState() => _SyncStatusIndicatorState();
+}
+
+class _SyncStatusIndicatorState extends State<_SyncStatusIndicator> {
+  @override
+  void didUpdateWidget(covariant _SyncStatusIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.syncStatus != 'synced' && widget.syncStatus == 'synced') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Database Verified: Image uploaded and saved to Firestore!',
+            ),
+          ),
+        );
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isSynced = widget.syncStatus == 'synced';
+    return Tooltip(
+      message: isSynced ? 'Synced' : 'Pending sync',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Icon(
+          isSynced ? Icons.cloud_done : Icons.cloud_upload,
+          color: isSynced ? Colors.green : Colors.orange,
+          size: 20,
+        ),
+      ),
+    );
   }
 }

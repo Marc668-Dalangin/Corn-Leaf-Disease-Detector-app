@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'detection_image_upload_service.dart';
 import '../storage/offline_analysis_storage_model.dart';
 
 class DetectionHistoryFirestoreService {
@@ -31,13 +32,19 @@ class DetectionHistoryFirestoreService {
   Future<String> saveRecord({
     required String uid,
     required OfflineAnalysisRecord record,
+    required String imageUrl,
   }) async {
+    if (!DetectionImageUploadService.isValidHttpsDownloadUrl(imageUrl)) {
+      throw ArgumentError.value(
+          imageUrl, 'imageUrl', 'Must be a valid HTTPS URL.');
+    }
+
     final localDetectedAt =
         DateTime.fromMillisecondsSinceEpoch(record.createdAtMs);
     final stableId =
         record.syncId ?? 'legacy_${record.createdAtMs}_${record.id}';
     final docRef = _historyRef(uid).doc(stableId);
-    await docRef.set({
+    final data = <String, dynamic>{
       'uid': uid,
       'userId': uid,
       'firestoreCollection': 'detections',
@@ -46,10 +53,9 @@ class DetectionHistoryFirestoreService {
       'timestamp': Timestamp.fromDate(localDetectedAt),
       'symptoms': record.symptoms,
       'recommendations': record.recommendations,
-      'imageUrl': record.imageUrl,
+      'imageUrl': imageUrl,
       'secondary_label': record.secondaryLabel,
       'secondary_confidence': record.secondaryConfidence,
-      'localImagePath': record.localImagePath,
       'syncId': record.syncId,
       'localRecordId': record.id,
       'localCreatedAtMs': record.createdAtMs,
@@ -57,7 +63,9 @@ class DetectionHistoryFirestoreService {
       'localDetectedAt': Timestamp.fromDate(localDetectedAt),
       'is_trashed': record.status == 'deleted',
       if (record.status == 'deleted') 'deletedAt': FieldValue.serverTimestamp(),
-    });
+    };
+    await docRef.set(data, SetOptions(merge: true));
+    print('SAVED TO FIRESTORE WITH URL: ${data["imageUrl"]}');
 
     return docRef.id;
   }

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -159,7 +160,7 @@ class _HomePageFEState extends State<HomePageFE>
       );
     } finally {
       _isPickingImage = false;
-      if (mounted && _isAnalyzing) {
+      if (mounted) {
         setState(() {
           _isAnalyzing = false;
         });
@@ -207,11 +208,29 @@ class _HomePageFEState extends State<HomePageFE>
         recommendations: diseaseDetails.management,
       );
 
+      var isOnline = false;
+      try {
+        final connectivityResults = await Connectivity().checkConnectivity();
+        final hasNetworkConnection = connectivityResults.any(
+          (result) =>
+              result == ConnectivityResult.wifi ||
+              result == ConnectivityResult.mobile ||
+              result == ConnectivityResult.ethernet,
+        );
+        isOnline = hasNetworkConnection &&
+            await OfflineSyncService.instance.hasInternetAccess();
+      } catch (error, stackTrace) {
+        debugPrint('Could not check internet connectivity: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Result saved on this device. Cloud sync is running in the background.',
+              isOnline
+                  ? 'Result saved on this device. Cloud sync is running in the background.'
+                  : 'Result saved locally on this device. Will sync to cloud when internet is available.',
             ),
           ),
         );
@@ -228,7 +247,9 @@ class _HomePageFEState extends State<HomePageFE>
 
   Future<void> _syncPendingInBackground() async {
     try {
-      await OfflineSyncService.instance.syncPendingRecords();
+      final syncService = OfflineSyncService.instance;
+      if (!await syncService.hasInternetAccess()) return;
+      await syncService.syncPendingRecords();
     } catch (error, stackTrace) {
       debugPrint('Cloud sync failed: $error');
       debugPrintStack(stackTrace: stackTrace);

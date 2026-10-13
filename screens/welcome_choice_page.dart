@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'home_page.dart';
 import 'login_page.dart';
 
 class WelcomeChoicePage extends StatelessWidget {
@@ -22,7 +21,7 @@ class WelcomeChoicePage extends StatelessWidget {
                   width: 140,
                   height: 140,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E9B31).withOpacity(0.15),
+                    color: const Color(0xFF1E9B31).withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(28),
                   ),
                   child: const Icon(
@@ -44,7 +43,7 @@ class WelcomeChoicePage extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                'You can continue without an account or login for full account features.',
+                'Log in or create an account to continue.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
@@ -73,31 +72,6 @@ class WelcomeChoicePage extends StatelessWidget {
                       color: Colors.white,
                       fontSize: 17,
                       fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                height: 54,
-                child: OutlinedButton(
-                  onPressed: () {
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => const HomePage()),
-                    );
-                  },
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFF2F7F39), width: 2),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: const Text(
-                    'Continue as Guest',
-                    style: TextStyle(
-                      color: Color(0xFF2F7F39),
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),

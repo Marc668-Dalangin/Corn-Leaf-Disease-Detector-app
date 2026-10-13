@@ -6,15 +6,18 @@ import 'pdf_viewer_page.dart';
 import '../services/pdf_service.dart';
 import '../widgets/app_loading_overlay.dart';
 import '../widgets/disease_details_table.dart';
+import '../widgets/result_image_preview.dart';
 
 class AnalysisDescriptionPage extends StatefulWidget {
   final String diseaseName;
 
   /// Uploaded image URL for online results.
   final String? imageUrl;
+  final String? imageBase64;
 
   /// Local image path for offline results.
   final String? localImagePath;
+  final String syncStatus;
   final double? primaryConfidence;
   final String? secondaryLabel;
   final double? secondaryConfidence;
@@ -23,7 +26,9 @@ class AnalysisDescriptionPage extends StatefulWidget {
     super.key,
     required this.diseaseName,
     this.imageUrl,
+    this.imageBase64,
     this.localImagePath,
+    this.syncStatus = 'synced',
     this.primaryConfidence,
     this.secondaryLabel,
     this.secondaryConfidence,
@@ -70,48 +75,18 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.imageUrl != null && widget.imageUrl!.isNotEmpty)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.network(
-                    widget.imageUrl!,
-                    fit: BoxFit.cover,
-                    height: 220,
-                    loadingBuilder: (context, child, progress) =>
-                        progress == null
-                            ? child
-                            : const SizedBox(
-                                height: 220,
-                                child: Center(
-                                  child: CircularProgressIndicator(),
-                                ),
-                              ),
-                    errorBuilder: (context, error, stackTrace) {
-                      return const SizedBox(
-                        height: 220,
-                        child: Center(child: Icon(Icons.broken_image)),
-                      );
-                    },
-                  ),
-                )
-              else if (widget.localImagePath != null &&
-                  widget.localImagePath!.isNotEmpty)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.file(
-                    File(widget.localImagePath!),
-                    fit: BoxFit.cover,
-                    height: 220,
-                    errorBuilder: (context, error, stackTrace) {
-                      return const SizedBox(
-                        height: 220,
-                        child: Center(child: Icon(Icons.broken_image)),
-                      );
-                    },
-                  ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ResultImagePreview(
+                  localImagePath: widget.localImagePath,
+                  imageUrl: widget.imageUrl,
+                  imageBase64: widget.imageBase64,
+                  syncStatus: widget.syncStatus,
+                  height: 220,
+                  loadingIndicatorSize: 28,
                 ),
-              if (widget.localImagePath != null || widget.imageUrl != null)
-                const SizedBox(height: 16),
+              ),
+              const SizedBox(height: 16),
               if (widget.primaryConfidence != null ||
                   (widget.secondaryLabel != null &&
                       widget.secondaryConfidence != null)) ...[

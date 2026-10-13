@@ -24,6 +24,10 @@ class OfflineAnalysisStorage {
 
   Stream<void> get changes => _changesController.stream;
 
+  void notifyChanged() {
+    if (!_changesController.isClosed) _changesController.add(null);
+  }
+
   Future<File> _ensureDbFile() async {
     if (_dbFile != null) return Future.value(_dbFile);
     _dbInitFuture ??= _initDbFile();
@@ -81,7 +85,7 @@ class OfflineAnalysisStorage {
     final file = await _ensureDbFile();
     final encoded = jsonEncode(records.map((r) => r.toJson()).toList());
     await file.writeAsString(encoded);
-    _changesController.add(null);
+    notifyChanged();
   }
 
   Future<int> insertPending({
@@ -335,9 +339,16 @@ class OfflineAnalysisStorage {
     final secondaryConfidence = secondaryConfidenceValue is num
         ? secondaryConfidenceValue.toDouble()
         : null;
-    final localImagePath =
-        data['localImagePath'] as String? ?? data['imagePath'] as String? ?? '';
-    final imageUrl = data['imageUrl'] as String?;
+    final imageUrl = OfflineAnalysisRecord.sanitizeImageUrl(
+      data['imageUrl'] ?? (idx == -1 ? null : records[idx].imageUrl),
+    );
+    final remoteImageBase64 = data['imageBase64'];
+    final imageBase64 =
+        remoteImageBase64 is String && remoteImageBase64.isNotEmpty
+            ? remoteImageBase64
+            : idx == -1
+                ? null
+                : records[idx].imageBase64;
     final symptoms = _stringList(data['symptoms']);
     final recommendations = _stringList(data['recommendations']);
     final timestamp = data['localDetectedAt'] ??
@@ -360,7 +371,7 @@ class OfflineAnalysisStorage {
         confidence: confidence,
         secondaryLabel: secondaryLabel,
         secondaryConfidence: secondaryConfidence,
-        localImagePath: localImagePath,
+        localImagePath: null,
         status: isTrashed ? 'deleted' : 'active',
         createdAtMs: createdAtMs,
         syncId: remoteSyncId,
@@ -370,6 +381,7 @@ class OfflineAnalysisStorage {
         symptoms: symptoms,
         recommendations: recommendations,
         imageUrl: imageUrl,
+        imageBase64: imageBase64,
       ));
       await _writeAll(records);
       return;
@@ -380,27 +392,48 @@ class OfflineAnalysisStorage {
     // snapshot from undoing an offline or just-submitted trash/restore action.
     if (records[idx].pendingRemoteAction != null) return;
 
+    final currentLocalImagePath = records[idx].localImagePath;
+    final hasLocalImage = _hasLocalImageFile(currentLocalImagePath);
+    final hasRemoteImageBase64 =
+        remoteImageBase64 is String && remoteImageBase64.isNotEmpty;
+    final hasRemoteImageUrl = data['imageUrl'] != null && imageUrl != null;
+    final hasRemoteImage = hasRemoteImageBase64 || hasRemoteImageUrl;
+
     records[idx] = records[idx].copyWith(
       diseaseName: diseaseName,
       confidence: confidenceValue is num ? confidence : records[idx].confidence,
       secondaryLabel: secondaryLabel ?? records[idx].secondaryLabel,
       secondaryConfidence:
           secondaryConfidence ?? records[idx].secondaryConfidence,
-      localImagePath:
-          localImagePath.isEmpty ? records[idx].localImagePath : localImagePath,
       createdAtMs: timestamp == null ? records[idx].createdAtMs : createdAtMs,
       status: isTrashed ? 'deleted' : 'active',
       firestoreDocId: docId,
       firestoreCollection: firestoreCollection,
       pendingRemoteAction: null,
       syncStatus: 'synced',
+      localImagePath: hasRemoteImage
+          ? null
+          : hasLocalImage
+              ? currentLocalImagePath
+              : null,
+      clearLocalImagePath: hasRemoteImage || !hasLocalImage,
       symptoms: symptoms.isEmpty ? records[idx].symptoms : symptoms,
       recommendations: recommendations.isEmpty
           ? records[idx].recommendations
           : recommendations,
-      imageUrl: imageUrl ?? records[idx].imageUrl,
+      imageUrl: imageUrl,
+      imageBase64: imageBase64,
     );
     await _writeAll(records);
+  }
+
+  bool _hasLocalImageFile(String? path) {
+    if (path == null || path.isEmpty) return false;
+    try {
+      return File(path).existsSync();
+    } on FileSystemException {
+      return false;
+    }
   }
 
   List<String> _stringList(Object? value) {
@@ -424,6 +457,10 @@ class OfflineAnalysisStorage {
     required String syncStatus,
     String? firestoreDocId,
     String? firestoreCollection,
+    String? imageUrl,
+    String? imageBase64,
+    bool clearImageUrl = false,
+    bool clearImageBase64 = false,
   }) async {
     final records = await _readAll();
     final idx = records.indexWhere((r) => r.id == id);
@@ -432,9 +469,34 @@ class OfflineAnalysisStorage {
       syncStatus: syncStatus,
       firestoreDocId: firestoreDocId,
       firestoreCollection: firestoreCollection,
+      imageUrl: imageUrl,
+      imageBase64: imageBase64,
+      clearImageUrl: clearImageUrl,
+      clearImageBase64: clearImageBase64,
       errorMessage: null,
     );
     await _writeAll(records);
+  }
+
+  Future<void> reconcileCloudRecords({
+    required String uid,
+    required Set<String> cloudDocumentKeys,
+    required Set<String> cloudSyncIds,
+  }) async {
+    final records = await _readAll();
+    final retainedRecords = records.where((record) {
+      if (record.uid != uid || record.firestoreDocId == null) return true;
+
+      final documentKey =
+          '${record.firestoreCollection}/${record.firestoreDocId}';
+      final cloudDocumentExists = cloudDocumentKeys.contains(documentKey) ||
+          (record.syncId != null && cloudSyncIds.contains(record.syncId));
+      return cloudDocumentExists;
+    }).toList(growable: false);
+
+    if (retainedRecords.length != records.length) {
+      await _writeAll(retainedRecords);
+    }
   }
 
   Future<void> updateImageUrl({

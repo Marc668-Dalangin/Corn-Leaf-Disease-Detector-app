@@ -12,6 +12,12 @@ class DetectionImageUploadService {
   static final DetectionImageUploadService instance =
       DetectionImageUploadService._();
 
+  static bool isValidHttpsDownloadUrl(String? value) {
+    if (value == null || !value.startsWith('https://')) return false;
+    final uri = Uri.tryParse(value);
+    return uri != null && uri.scheme == 'https' && uri.hasAuthority;
+  }
+
   static void validateImageExtension(String path) {
     final extension = p.extension(path).toLowerCase();
     if (!const <String>{'.jpg', '.jpeg', '.png'}.contains(extension)) {
@@ -19,15 +25,21 @@ class DetectionImageUploadService {
     }
   }
 
-  Future<String?> uploadImage({
+  Future<String> uploadImage({
     required File imageFile,
     required String uid,
     required int timestamp,
+    void Function(int step)? onStepChanged,
   }) async {
+    onStepChanged?.call(1);
     if (!imageFile.existsSync()) {
-      return null;
+      throw FileSystemException(
+        'Local image does not exist: ${imageFile.path}',
+        imageFile.path,
+      );
     }
 
+    onStepChanged?.call(2);
     validateImageExtension(imageFile.path);
 
     final extension = p.extension(imageFile.path).toLowerCase();
@@ -50,16 +62,26 @@ class DetectionImageUploadService {
       );
     }
 
-    final reference =
-        FirebaseStorage.instance.ref().child('detections/$uid/$timestamp.jpg');
+    final storage = FirebaseStorage.instance;
+    if (storage.bucket.isEmpty) {
+      print('STORAGE BUCKET MISMATCH: ${storage.bucket}');
+      throw StateError('Firebase Storage bucket is not configured.');
+    }
+
+    final reference = storage.ref().child('detections/$uid/$timestamp.jpg');
     final metadata = SettableMetadata(contentType: 'image/jpeg');
     final uploadTask = isJpeg && identical(uploadBytes, sourceBytes)
         ? reference.putFile(imageFile, metadata)
         : reference.putData(uploadBytes, metadata);
-    final snapshot = await uploadTask.timeout(const Duration(seconds: 10));
-    return await snapshot.ref
-        .getDownloadURL()
-        .timeout(const Duration(seconds: 10));
+    final snapshot = await uploadTask;
+    onStepChanged?.call(3);
+    final downloadUrl = await snapshot.ref.getDownloadURL();
+    if (!isValidHttpsDownloadUrl(downloadUrl)) {
+      throw const FormatException(
+        'Firebase Storage returned an invalid HTTPS download URL.',
+      );
+    }
+    return downloadUrl;
   }
 
   List<int> _encodeWithinLimit(image_codec.Image source) {

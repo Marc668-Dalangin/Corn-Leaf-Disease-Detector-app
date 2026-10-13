@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:sign_in_button/sign_in_button.dart';
 import '../../widgets/app_loading_overlay.dart';
 
 class RegisterPageFE extends StatefulWidget {
   final TextEditingController usernameController;
-  final TextEditingController emailController;
   final TextEditingController passwordController;
   final TextEditingController confirmPasswordController;
+  final TextEditingController addressController;
+  final String? googleEmail;
+  final VoidCallback onGoogleSignInPressed;
   final VoidCallback onRegisterPressed;
   final VoidCallback onLoginPressed;
 
@@ -18,9 +21,11 @@ class RegisterPageFE extends StatefulWidget {
   const RegisterPageFE({
     super.key,
     required this.usernameController,
-    required this.emailController,
     required this.passwordController,
     required this.confirmPasswordController,
+    required this.addressController,
+    required this.googleEmail,
+    required this.onGoogleSignInPressed,
     required this.onRegisterPressed,
     required this.onLoginPressed,
     required this.isPasswordVisible,
@@ -91,7 +96,9 @@ class _RegisterPageFEState extends State<RegisterPageFE> {
       data: lightTheme,
       child: AppLoadingOverlay(
         isLoading: widget.isLoading,
-        message: 'Creating your account...',
+        message: widget.googleEmail == null
+            ? 'Connecting to Google...'
+            : 'Creating your account...',
         child: Scaffold(
           backgroundColor: Colors.white,
           appBar: AppBar(
@@ -126,7 +133,8 @@ class _RegisterPageFEState extends State<RegisterPageFE> {
                         width: 100 * uiScale,
                         height: 100 * uiScale,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1E9B31).withOpacity(0.15),
+                          color:
+                              const Color(0xFF1E9B31).withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(24),
                         ),
                         child: Icon(
@@ -147,7 +155,9 @@ class _RegisterPageFEState extends State<RegisterPageFE> {
                       ),
                       SizedBox(height: 8 * uiScale),
                       Text(
-                        "Sign up to get started",
+                        widget.googleEmail == null
+                            ? "Continue with Google to get started"
+                            : "Complete your profile",
                         style: TextStyle(
                           fontSize: 15 * uiScale,
                           fontWeight: FontWeight.w800,
@@ -155,132 +165,159 @@ class _RegisterPageFEState extends State<RegisterPageFE> {
                         ),
                       ),
                       SizedBox(height: 35 * uiScale),
-                      _buildLabeledTextField(
-                        labelText: "Username",
-                        controller: widget.usernameController,
-                        hintText: "Enter your Username",
-                        icon: Icons.person_outline,
-                        uiScale: uiScale,
-                      ),
-                      SizedBox(height: 20 * uiScale),
-                      _buildLabeledTextField(
-                        labelText: "Email",
-                        controller: widget.emailController,
-                        hintText: "Enter your Gmail (example@gmail.com)",
-                        icon: Icons.mail_outline,
-                        uiScale: uiScale,
-                      ),
-                      SizedBox(height: 20 * uiScale),
-                      _buildLabeledTextField(
-                        labelText: "Password",
-                        controller: widget.passwordController,
-                        hintText: "Enter your Password",
-                        icon: Icons.lock_outline,
-                        isPasswordField: true,
-                        isVisible: widget.isPasswordVisible,
-                        onToggleVisibility: widget.onTogglePassword,
-                        uiScale: uiScale,
-                      ),
-                      SizedBox(height: 8 * uiScale),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: widget.passwordController,
-                        builder: (context, value, _) {
-                          final strength = _passwordStrength(value.text);
-                          return Column(
+                      if (widget.googleEmail == null) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          height: (56 * uiScale).clamp(50.0, 56.0).toDouble(),
+                          child: SignInButton(
+                            Buttons.google,
+                            text: 'Continue with Google',
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(color: Colors.grey.shade400),
+                            ),
+                            onPressed: widget.isLoading
+                                ? () {}
+                                : widget.onGoogleSignInPressed,
+                          ),
+                        ),
+                      ] else ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF2F7F2),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFB8D8BC),
+                            ),
+                          ),
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: LinearProgressIndicator(
-                                  value: strength.level,
-                                  minHeight: 8,
-                                  backgroundColor: const Color(0xFFE0E0E0),
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    strength.color,
-                                  ),
+                              Text(
+                                'Signing up as',
+                                style: TextStyle(
+                                  color: Colors.grey.shade700,
+                                  fontSize: 12 * uiScale,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              SizedBox(height: 6 * uiScale),
+                              const SizedBox(height: 4),
                               Text(
-                                'Password Strength: ${strength.label}',
+                                widget.googleEmail!,
                                 style: TextStyle(
-                                  fontSize: 12 * uiScale,
-                                  fontWeight: FontWeight.w800,
-                                  color: strength.color,
+                                  color: Colors.black,
+                                  fontSize: 15 * uiScale,
+                                  fontWeight: FontWeight.w700,
                                 ),
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ],
-                          );
-                        },
-                      ),
-                      SizedBox(height: 20 * uiScale),
-                      _buildLabeledTextField(
-                        labelText: "Confirm Password",
-                        controller: widget.confirmPasswordController,
-                        hintText: "Enter your Confirm Password",
-                        icon: Icons.lock_outline,
-                        isPasswordField: true,
-                        isVisible: widget.isConfirmPasswordVisible,
-                        onToggleVisibility: widget.onToggleConfirmPassword,
-                        uiScale: uiScale,
-                      ),
-                      SizedBox(height: 35 * uiScale),
-                      SizedBox(
-                        width: double.infinity,
-                        height: (55 * uiScale).clamp(48.0, 55.0).toDouble(),
-                        child: ElevatedButton(
-                          onPressed: widget.isLoading
-                              ? null
-                              : widget.onRegisterPressed,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF2F7F39),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                            elevation: 5,
-                            shadowColor: Colors.black45,
                           ),
-                          child: Text(
-                            "Register",
-                            style: TextStyle(
-                              fontSize: 18 * uiScale,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                        ),
+                        SizedBox(height: 20 * uiScale),
+                        _buildLabeledTextField(
+                          labelText: "Username",
+                          controller: widget.usernameController,
+                          hintText: "Enter your Username",
+                          icon: Icons.person_outline,
+                          uiScale: uiScale,
+                        ),
+                        SizedBox(height: 20 * uiScale),
+                        _buildLabeledTextField(
+                          labelText: "Address",
+                          controller: widget.addressController,
+                          hintText: "Enter your address",
+                          icon: Icons.location_on_outlined,
+                          uiScale: uiScale,
+                        ),
+                        SizedBox(height: 20 * uiScale),
+                        _buildLabeledTextField(
+                          labelText: "Password",
+                          controller: widget.passwordController,
+                          hintText: "At least 6 characters",
+                          icon: Icons.lock_outline,
+                          isPasswordField: true,
+                          isVisible: widget.isPasswordVisible,
+                          onToggleVisibility: widget.onTogglePassword,
+                          uiScale: uiScale,
+                        ),
+                        SizedBox(height: 8 * uiScale),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: widget.passwordController,
+                          builder: (context, value, _) {
+                            final strength = _passwordStrength(value.text);
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: LinearProgressIndicator(
+                                    value: strength.level,
+                                    minHeight: 8,
+                                    backgroundColor: const Color(0xFFE0E0E0),
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      strength.color,
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(height: 6 * uiScale),
+                                Text(
+                                  'Password Strength: ${strength.label}',
+                                  style: TextStyle(
+                                    fontSize: 12 * uiScale,
+                                    fontWeight: FontWeight.w800,
+                                    color: strength.color,
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                        SizedBox(height: 20 * uiScale),
+                        _buildLabeledTextField(
+                          labelText: "Confirm Password",
+                          controller: widget.confirmPasswordController,
+                          hintText: "Re-enter your password",
+                          icon: Icons.lock_outline,
+                          isPasswordField: true,
+                          isVisible: widget.isConfirmPasswordVisible,
+                          onToggleVisibility: widget.onToggleConfirmPassword,
+                          uiScale: uiScale,
+                        ),
+                        SizedBox(height: 35 * uiScale),
+                        SizedBox(
+                          width: double.infinity,
+                          height: (55 * uiScale).clamp(48.0, 55.0).toDouble(),
+                          child: ElevatedButton(
+                            onPressed: widget.isLoading
+                                ? null
+                                : widget.onRegisterPressed,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF2F7F39),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(15),
+                              ),
+                              elevation: 5,
+                              shadowColor: Colors.black45,
+                            ),
+                            child: Text(
+                              "Create Account",
+                              style: TextStyle(
+                                fontSize: 18 * uiScale,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                       SizedBox(height: 35 * uiScale),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Divider(
-                              color: Colors.grey.shade500,
-                              thickness: 2,
-                              endIndent: 15,
-                              indent: 15,
-                            ),
-                          ),
-                          Text(
-                            "OR",
-                            style: TextStyle(
-                              color: Colors.grey.shade600,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14 * uiScale,
-                            ),
-                          ),
-                          Expanded(
-                            child: Divider(
-                              color: Colors.grey.shade500,
-                              thickness: 2,
-                              indent: 15,
-                              endIndent: 15,
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: 25 * uiScale),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [

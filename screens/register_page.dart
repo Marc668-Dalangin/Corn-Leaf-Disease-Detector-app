@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'front-end/register_pageFE.dart';
+import 'login_page.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -12,66 +15,135 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   final usernameController = TextEditingController();
-  final emailController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
+  final addressController = TextEditingController();
   bool _isRegistering = false;
+  String? _googleEmail;
+  AuthCredential? _googleCredential;
 
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
 
   String? _validateUsername(String username) {
-    if (username.isEmpty) {
+    if (username.trim().isEmpty) {
       return 'Username is required.';
-    }
-    if (username.length < 5) {
-      return 'Username must be at least 5 characters.';
-    }
-    if (!RegExp(r'^[A-Za-z0-9_]+$').hasMatch(username)) {
-      return 'Username can contain only letters, numbers, and underscores.';
-    }
-    if (!RegExp(r'[A-Z]').hasMatch(username)) {
-      return 'Username must include at least one uppercase letter.';
-    }
-    if (!RegExp(r'\d').hasMatch(username)) {
-      return 'Username must include at least one number.';
-    }
-    return null;
-  }
-
-  String? _validateEmail(String email) {
-    if (email.isEmpty) {
-      return 'Email is required.';
-    }
-    if (!RegExp(r'^[A-Za-z0-9._%+-]+@gmail\.com$').hasMatch(email)) {
-      return 'Only @gmail.com email is allowed.';
     }
     return null;
   }
 
   String? _validatePassword(String password) {
-    if (password.isEmpty) {
-      return 'Password is required.';
-    }
-    if (password.length < 8) {
-      return 'Password must be at least 8 characters.';
-    }
-    if (!RegExp(r'[A-Z]').hasMatch(password) ||
-        !RegExp(r'[a-z]').hasMatch(password) ||
-        !RegExp(r'\d').hasMatch(password) ||
-        !RegExp(r'[^A-Za-z0-9]').hasMatch(password)) {
-      return 'Password must include uppercase, lowercase, number, and symbol.';
+    if (password.length < 6) {
+      return 'Password must be at least 6 characters.';
     }
     return null;
+  }
+
+  Future<void> selectGoogleAccount() async {
+    if (_isRegistering) return;
+
+    final GoogleSignIn googleSignIn = GoogleSignIn();
+    setState(() {
+      _isRegistering = true;
+    });
+
+    try {
+      await googleSignIn.signOut();
+      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
+      if (googleUser == null) {
+        return;
+      }
+
+      final email = googleUser.email;
+      final existingProfile = await FirebaseFirestore.instance
+          .collection('users')
+          .where('email', isEqualTo: email)
+          .limit(1)
+          .get();
+      final existingSignInMethods = await FirebaseAuth.instance
+          // ignore: deprecated_member_use
+          .fetchSignInMethodsForEmail(email);
+      if (existingProfile.docs.isNotEmpty || existingSignInMethods.isNotEmpty) {
+        await googleSignIn.signOut();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'This Google account is already registered. Please log in instead.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
+      final AuthCredential credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _googleEmail = googleUser.email;
+        _googleCredential = credential;
+      });
+    } on PlatformException catch (e) {
+      // ignore: avoid_print
+      print(
+        'GOOGLE SIGN IN ERROR CODE: ${e.code}, MESSAGE: ${e.message}',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Sign in failed (${e.code}): ${e.message ?? 'No additional details'}',
+          ),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      // ignore: avoid_print
+      print(
+        'GOOGLE SIGN IN ERROR CODE: ${e.code}, MESSAGE: ${e.message}',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Sign in failed (${e.code}): ${e.message ?? 'No additional details'}',
+          ),
+        ),
+      );
+    } catch (e, stackTrace) {
+      debugPrint('GOOGLE SIGN IN ERROR: $e');
+      debugPrint('$stackTrace');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Sign in failed: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRegistering = false;
+        });
+      }
+    }
   }
 
   Future<void> register() async {
     if (_isRegistering) return;
 
     final username = usernameController.text.trim();
-    final email = emailController.text.trim().toLowerCase();
+    final address = addressController.text.trim();
     final password = passwordController.text;
     final confirmPassword = confirmPasswordController.text;
+
+    if (_googleEmail == null || _googleCredential == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Continue with Google to get started.')),
+      );
+      return;
+    }
 
     final usernameError = _validateUsername(username);
     if (usernameError != null) {
@@ -82,11 +154,10 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    final emailError = _validateEmail(email);
-    if (emailError != null) {
+    if (address.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(emailError)),
+        const SnackBar(content: Text('Address is required.')),
       );
       return;
     }
@@ -128,10 +199,7 @@ class _RegisterPageState extends State<RegisterPage> {
       }
 
       final userCredential =
-          await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
+          await FirebaseAuth.instance.signInWithCredential(_googleCredential!);
 
       final user = userCredential.user;
       if (user == null) {
@@ -142,38 +210,68 @@ class _RegisterPageState extends State<RegisterPage> {
         return;
       }
 
+      final hasPasswordProvider = user.providerData
+          .any((provider) => provider.providerId == 'password');
+      if (!hasPasswordProvider) {
+        final passwordCredential = EmailAuthProvider.credential(
+          email: _googleEmail!,
+          password: password,
+        );
+        await user.linkWithCredential(passwordCredential);
+      }
+
       await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
         'uid': user.uid,
         'username': username,
         'usernameLower': username.toLowerCase(),
-        'email': email,
+        'email': _googleEmail!,
+        'address': address,
         'createdAt': FieldValue.serverTimestamp(),
       });
 
       await FirebaseAuth.instance.signOut();
+      await GoogleSignIn().signOut();
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Registration successful. Please login.')),
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const LoginPage(
+            successMessage:
+                'Registration successful! Please log in with your credentials.',
+          ),
+        ),
+        (route) => false,
       );
-      Navigator.pop(context);
     } on FirebaseAuthException catch (e) {
+      // ignore: avoid_print
+      print(
+        'GOOGLE SIGN IN ERROR CODE: ${e.code}, MESSAGE: ${e.message}',
+      );
       if (!mounted) return;
 
       final friendly = switch (e.code) {
         'email-already-in-use' =>
-          'This email is already registered. Please login.',
+          'This Google email already has a password account. Please log in.',
+        'account-exists-with-different-credential' =>
+          'This email is registered with another sign-in method. Please log in.',
+        'provider-already-linked' =>
+          'This account already has a password. Please log in with it.',
         'invalid-email' => 'Enter a valid email address.',
         'weak-password' => 'Choose a stronger password.',
-        'operation-not-allowed' =>
-          'Email/password sign-up is not enabled in Firebase.',
+        'credential-already-in-use' =>
+          'This password is already linked to another account.',
         'network-request-failed' =>
           'Network error. Check your connection and try again.',
         _ => 'Unable to create your account. Please try again.',
       };
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(friendly)),
+        SnackBar(
+          content: Text(
+            '$friendly (code: ${e.code}; ${e.message ?? 'No additional details'})',
+          ),
+        ),
       );
     } on FirebaseException catch (e) {
       if (!mounted) return;
@@ -220,9 +318,9 @@ class _RegisterPageState extends State<RegisterPage> {
   @override
   void dispose() {
     usernameController.dispose();
-    emailController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
+    addressController.dispose();
     super.dispose();
   }
 
@@ -230,9 +328,11 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget build(BuildContext context) {
     return RegisterPageFE(
       usernameController: usernameController,
-      emailController: emailController,
       passwordController: passwordController,
       confirmPasswordController: confirmPasswordController,
+      addressController: addressController,
+      googleEmail: _googleEmail,
+      onGoogleSignInPressed: selectGoogleAccount,
       onRegisterPressed: register,
       onLoginPressed: navigateToLogin,
       isPasswordVisible: _isPasswordVisible,

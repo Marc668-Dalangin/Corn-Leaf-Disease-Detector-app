@@ -18,6 +18,7 @@ class OfflineAnalysisRecord {
     this.symptoms = const <String>[],
     this.recommendations = const <String>[],
     this.imageUrl,
+    this.imageBase64,
   });
 
   final int id;
@@ -26,7 +27,7 @@ class OfflineAnalysisRecord {
   final double confidence;
   final String? secondaryLabel;
   final double? secondaryConfidence;
-  final String localImagePath;
+  final String? localImagePath;
   final String status;
   final int createdAtMs;
   final String? syncId;
@@ -38,6 +39,16 @@ class OfflineAnalysisRecord {
   final List<String> symptoms;
   final List<String> recommendations;
   final String? imageUrl;
+  final String? imageBase64;
+
+  static String? sanitizeImageUrl(Object? value) {
+    if (value is! String || value.isEmpty || value == 'null') return null;
+    final uri = Uri.tryParse(value);
+    if (uri == null || uri.scheme != 'https' || !uri.hasAuthority) {
+      return null;
+    }
+    return value;
+  }
 
   OfflineAnalysisRecord copyWith({
     int? id,
@@ -58,6 +69,10 @@ class OfflineAnalysisRecord {
     List<String>? symptoms,
     List<String>? recommendations,
     String? imageUrl,
+    String? imageBase64,
+    bool clearImageUrl = false,
+    bool clearImageBase64 = false,
+    bool clearLocalImagePath = false,
   }) {
     return OfflineAnalysisRecord(
       id: id ?? this.id,
@@ -66,7 +81,11 @@ class OfflineAnalysisRecord {
       confidence: confidence ?? this.confidence,
       secondaryLabel: secondaryLabel ?? this.secondaryLabel,
       secondaryConfidence: secondaryConfidence ?? this.secondaryConfidence,
-      localImagePath: localImagePath ?? this.localImagePath,
+      localImagePath: clearLocalImagePath
+          ? null
+          : localImagePath == null || localImagePath.isEmpty
+              ? this.localImagePath
+              : localImagePath,
       status: status ?? this.status,
       createdAtMs: createdAtMs ?? this.createdAtMs,
       syncId: syncId ?? this.syncId,
@@ -77,7 +96,8 @@ class OfflineAnalysisRecord {
       pendingRemoteAction: pendingRemoteAction ?? this.pendingRemoteAction,
       symptoms: symptoms ?? this.symptoms,
       recommendations: recommendations ?? this.recommendations,
-      imageUrl: imageUrl ?? this.imageUrl,
+      imageUrl: clearImageUrl ? null : imageUrl ?? this.imageUrl,
+      imageBase64: clearImageBase64 ? null : imageBase64 ?? this.imageBase64,
     );
   }
 
@@ -101,7 +121,8 @@ class OfflineAnalysisRecord {
         'pendingRemoteAction': pendingRemoteAction,
         'symptoms': symptoms,
         'recommendations': recommendations,
-        'imageUrl': imageUrl,
+        'imageUrl': sanitizeImageUrl(imageUrl),
+        'imageBase64': imageBase64,
       };
 
   factory OfflineAnalysisRecord.fromJson(Map<String, dynamic> json) {
@@ -117,7 +138,7 @@ class OfflineAnalysisRecord {
       secondaryConfidence: secondaryConfidenceValue is num
           ? secondaryConfidenceValue.toDouble()
           : null,
-      localImagePath: json['localImagePath'] as String,
+      localImagePath: json['localImagePath'] as String?,
       status: json['status'] as String,
       createdAtMs: ((json['createdAtMs'] ?? json['timestamp']) as num).toInt(),
       syncId: json['syncId'] as String?,
@@ -134,7 +155,8 @@ class OfflineAnalysisRecord {
           (json['recommendations'] as List<dynamic>? ?? const <dynamic>[])
               .whereType<String>()
               .toList(growable: false),
-      imageUrl: json['imageUrl'] as String?,
+      imageUrl: sanitizeImageUrl(json['imageUrl']),
+      imageBase64: json['imageBase64'] as String?,
     );
   }
 }
