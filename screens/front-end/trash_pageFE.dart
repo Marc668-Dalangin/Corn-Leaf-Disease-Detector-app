@@ -128,21 +128,10 @@ class _TrashPageFEState extends State<TrashPageFE> {
   Future<void> _deletePermanently(List<int> ids) async {
     if (ids.isEmpty) return;
 
+    _removeItemsFromTrash(ids);
     try {
-      await runWithBulkLoadingDialog<void>(
-        context: context,
-        message: ids.length == 1
-            ? 'Deleting result permanently...'
-            : 'Deleting ${ids.length} items permanently...',
-        operation: () =>
-            OfflineSyncService.instance.deleteRecordsPermanently(ids),
-        refresh: _loadTrashItems,
-      );
+      await OfflineSyncService.instance.deleteRecordsPermanently(ids);
       if (!mounted) return;
-      setState(() {
-        _selectedIds.clear();
-        _isSelectionMode = false;
-      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -154,10 +143,23 @@ class _TrashPageFEState extends State<TrashPageFE> {
       );
     } catch (error) {
       if (!mounted) return;
+      await _loadTrashItems();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to delete items: $error')),
+        SnackBar(content: Text('Failed to delete items locally: $error')),
       );
     }
+  }
+
+  void _removeItemsFromTrash(List<int> ids) {
+    final deletedIds = ids.toSet();
+    setState(() {
+      _trashItems = _trashItems
+          .where((item) => !deletedIds.contains(item.id))
+          .toList(growable: false);
+      _selectedIds.removeAll(deletedIds);
+      _isSelectionMode = false;
+    });
   }
 
   Future<void> _emptyTrash() async {
@@ -184,28 +186,20 @@ class _TrashPageFEState extends State<TrashPageFE> {
 
     if (confirmed != true) return;
 
+    final ids = _trashItems.map((item) => item.id).toList(growable: false);
+    _removeItemsFromTrash(ids);
     try {
-      final ids = _trashItems.map((item) => item.id).toList(growable: false);
-      await runWithBulkLoadingDialog<void>(
-        context: context,
-        message: 'Deleting ${ids.length} items permanently...',
-        operation: () =>
-            OfflineSyncService.instance.deleteRecordsPermanently(ids),
-        refresh: _loadTrashItems,
-      );
+      await OfflineSyncService.instance.deleteRecordsPermanently(ids);
       if (!mounted) return;
-      setState(() {
-        _trashItems.clear();
-        _selectedIds.clear();
-        _isSelectionMode = false;
-      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Trash emptied successfully')),
       );
     } catch (error) {
       if (!mounted) return;
+      await _loadTrashItems();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to empty trash: $error')),
+        SnackBar(content: Text('Failed to empty Trash locally: $error')),
       );
     }
   }

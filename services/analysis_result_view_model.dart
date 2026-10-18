@@ -65,7 +65,8 @@ class AnalysisResultViewModel {
   static bool isInconclusive(ImageAnalysisResult result) {
     final status = result.status.toLowerCase();
     final label = result.topLabel.toLowerCase();
-    return status.contains('inconclusive') ||
+    return status.contains('uncertain') ||
+        status.contains('inconclusive') ||
         status.contains('unclear') ||
         label == 'low_confidence' ||
         label == 'inconclusive';
@@ -73,9 +74,11 @@ class AnalysisResultViewModel {
 
   static bool isConfirmedDisease(ImageAnalysisResult result) {
     final label = result.topLabel.toLowerCase().replaceAll('-', '_');
+    final meetsPredictionThreshold =
+        result.topLabelConfidence >= YoloDetector.minimumPredictionConfidence ||
+            result.predictionMargin >= YoloDetector.minimumPredictionMargin;
     return result.isCornLeaf &&
-        result.topLabelConfidence >=
-            YoloDetector.minimumPredictionConfidence &&
+        meetsPredictionThreshold &&
         _diseaseLabels.contains(label);
   }
 }

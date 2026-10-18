@@ -13,6 +13,7 @@ class ResultImagePreview extends StatelessWidget {
     this.height,
     this.fit = BoxFit.cover,
     this.loadingIndicatorSize = 20,
+    this.gaplessPlayback = false,
   });
 
   final String? localImagePath;
@@ -22,6 +23,7 @@ class ResultImagePreview extends StatelessWidget {
   final double? height;
   final BoxFit fit;
   final double loadingIndicatorSize;
+  final bool gaplessPlayback;
 
   bool get _hasHttpsImageUrl {
     final uri = Uri.tryParse(imageUrl ?? '');
@@ -86,6 +88,7 @@ class ResultImagePreview extends StatelessWidget {
     return Image.network(
       imageUrl!,
       fit: fit,
+      gaplessPlayback: gaplessPlayback,
       loadingBuilder: (context, child, progress) => progress == null
           ? child
           : Center(
@@ -111,6 +114,7 @@ class ResultImagePreview extends StatelessWidget {
       return Image.memory(
         base64Decode(imageBase64!),
         fit: fit,
+        gaplessPlayback: gaplessPlayback,
         errorBuilder: (context, error, stackTrace) => _placeholder(),
       );
     } on FormatException {
@@ -126,6 +130,7 @@ class ResultImagePreview extends StatelessWidget {
       preview = Image.file(
         localFile,
         fit: fit,
+        gaplessPlayback: gaplessPlayback,
         errorBuilder: (context, error, stackTrace) => _placeholder(),
       );
     } else if (imageBase64 != null && imageBase64!.isNotEmpty) {

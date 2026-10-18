@@ -40,7 +40,11 @@ class ImageDisplay extends StatelessWidget {
             padding: EdgeInsets.only(top: 12),
             child: Text(
               'Analyzing Image...',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontFamily: null,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           )
         else if (classLabel != null && classLabel!.isNotEmpty)

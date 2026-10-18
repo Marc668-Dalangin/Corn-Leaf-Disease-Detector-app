@@ -231,7 +231,15 @@ class _ResultsSectionState extends State<ResultsSection> {
     final localResults = _results;
 
     if (_isLoadingResults && localResults.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const Column(
+        children: [
+          HistoryItemSkeleton(),
+          HistoryItemSkeleton(),
+          HistoryItemSkeleton(),
+          HistoryItemSkeleton(),
+          HistoryItemSkeleton(),
+        ],
+      );
     }
 
     if (localResults.isEmpty) {
@@ -388,6 +396,7 @@ class _ResultsSectionState extends State<ResultsSection> {
     final isSelected = _selectedResultIds.contains(item.id);
 
     return Padding(
+      key: ValueKey<int>(item.id),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
       child: Card(
         elevation: 1,
@@ -505,6 +514,7 @@ class _ResultsSectionState extends State<ResultsSection> {
       syncStatus: record.syncStatus,
       height: 50,
       loadingIndicatorSize: 20,
+      gaplessPlayback: true,
     );
   }
 
@@ -569,6 +579,119 @@ class _ResultsSectionState extends State<ResultsSection> {
     }
 
     return _buildLocalFallbackResults(uid);
+  }
+}
+
+class HistoryItemSkeleton extends StatefulWidget {
+  const HistoryItemSkeleton({super.key});
+
+  @override
+  State<HistoryItemSkeleton> createState() => _HistoryItemSkeletonState();
+}
+
+class _HistoryItemSkeletonState extends State<HistoryItemSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      child: Card(
+        elevation: 1,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              _SkeletonShape(
+                controller: _controller,
+                color: baseColor,
+                width: 50,
+                height: 50,
+                radius: 8,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _SkeletonShape(
+                      controller: _controller,
+                      color: baseColor,
+                      width: 156,
+                      height: 14,
+                    ),
+                    const SizedBox(height: 10),
+                    _SkeletonShape(
+                      controller: _controller,
+                      color: baseColor,
+                      width: 94,
+                      height: 11,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              _SkeletonShape(
+                controller: _controller,
+                color: baseColor,
+                width: 46,
+                height: 26,
+                radius: 16,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SkeletonShape extends StatelessWidget {
+  const _SkeletonShape({
+    required this.controller,
+    required this.color,
+    required this.width,
+    required this.height,
+    this.radius = 4,
+  });
+
+  final AnimationController controller;
+  final Color color;
+  final double width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, child) => Opacity(
+        opacity: 0.45 + (controller.value * 0.4),
+        child: child,
+      ),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(radius),
+          ),
+        ),
+      ),
+    );
   }
 }
 

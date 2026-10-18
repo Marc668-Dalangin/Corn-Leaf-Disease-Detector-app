@@ -121,6 +121,7 @@ class ProfilePageFE extends StatelessWidget {
                                   return Text(
                                     'Loading...',
                                     style: TextStyle(
+                                      fontFamily: null,
                                       fontWeight: FontWeight.w800,
                                       fontSize: 14 * uiScale,
                                     ),

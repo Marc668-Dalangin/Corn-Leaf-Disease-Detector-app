@@ -551,44 +551,18 @@ class OfflineSyncService {
   Future<void> deleteRecordsPermanently(List<int> ids) async {
     if (ids.isEmpty) return;
 
-    final user = FirebaseAuth.instance.currentUser;
     final records = await OfflineAnalysisStorage.instance.getRecordsByIds(ids);
-    final locallyDeletableIds = <int>[];
-    final pendingDeleteIds = <int>[];
-
-    final remoteRecords = records
-        .where((record) =>
-            user != null &&
-            record.syncStatus == 'synced' &&
-            record.firestoreDocId != null)
-        .toList(growable: false);
-    final completedIds = await Future.wait(remoteRecords.map((record) async {
-      try {
-        await DetectionHistoryFirestoreService.instance.deleteRecord(
-          uid: user!.uid,
-          docId: record.firestoreDocId!,
-          collection: record.firestoreCollection,
+    await OfflineAnalysisStorage.instance.markManyPendingPermanentDelete(ids);
+    _scheduleSync();
+    unawaited(_deleteStoredImages(records).catchError(
+      (Object error, StackTrace stackTrace) {
+        developer.log(
+          'Failed to remove permanently deleted result images',
+          error: error,
+          stackTrace: stackTrace,
         );
-        return record.id;
-      } catch (_) {
-        return null;
-      }
-    }));
-    final remotelyDeletedIds = completedIds.whereType<int>().toSet();
-
-    for (final record in records) {
-      if (record.firestoreDocId == null ||
-          remotelyDeletedIds.contains(record.id)) {
-        locallyDeletableIds.add(record.id);
-      } else {
-        pendingDeleteIds.add(record.id);
-      }
-    }
-
-    await _deleteStoredImages(records);
-    await OfflineAnalysisStorage.instance
-        .markManyPendingPermanentDelete(pendingDeleteIds);
-    await OfflineAnalysisStorage.instance.deleteMany(locallyDeletableIds);
+      },
+    ));
   }
 
   Future<void> _deleteStoredImages(
