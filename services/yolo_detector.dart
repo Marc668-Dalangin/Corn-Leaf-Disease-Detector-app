@@ -983,7 +983,22 @@ class YoloDetector {
       throw ArgumentError('Classifier input must be 224x224');
     }
     return _buildNchwInputBuffer(
-      img.copyResize(image, width: _inputWidth, height: _inputHeight),
+      img.copyResize(
+        _centerCropSquare(image),
+        width: _inputWidth,
+        height: _inputHeight,
+      ),
+    );
+  }
+
+  static img.Image _centerCropSquare(img.Image image) {
+    final cropSize = math.min(image.width, image.height);
+    return img.copyCrop(
+      image,
+      x: (image.width - cropSize) ~/ 2,
+      y: (image.height - cropSize) ~/ 2,
+      width: cropSize,
+      height: cropSize,
     );
   }
 
@@ -1192,12 +1207,28 @@ class YoloDetector {
     for (var index = 1; index < probabilities.length; index++) {
       if (probabilities[index] > probabilities[maxIndex]) maxIndex = index;
     }
+    final topIndices =
+        List<int>.generate(probabilities.length, (index) => index)
+          ..sort((a, b) {
+            final scoreComparison =
+                probabilities[b].compareTo(probabilities[a]);
+            return scoreComparison != 0 ? scoreComparison : a.compareTo(b);
+          });
     print(
       '[CLASSIFIER SUCCESS] Raw Probabilities: $probabilities',
     );
     print(
       '[CLASSIFIER SUCCESS] Top Label: ${_labels[maxIndex]} '
       '(${(probabilities[maxIndex] * 100).toStringAsFixed(2)}%)',
+    );
+    print(
+      '[CLASSIFIER TOP 3] '
+      '#1: ${_labels[topIndices[0]]} '
+      '(${(probabilities[topIndices[0]] * 100).toStringAsFixed(2)}%), '
+      '#2: ${_labels[topIndices[1]]} '
+      '(${(probabilities[topIndices[1]] * 100).toStringAsFixed(2)}%), '
+      '#3: ${_labels[topIndices[2]]} '
+      '(${(probabilities[topIndices[2]] * 100).toStringAsFixed(2)}%)',
     );
   }
 
@@ -1223,7 +1254,8 @@ Map<String, Object> _decodeAndPreprocessImage(Map<String, Object> arguments) {
   if (width != 224 || height != 224) {
     throw ArgumentError('Classifier input must be 224x224');
   }
-  final resizedImage = img.copyResize(orientedImage, width: 224, height: 224);
+  final squareImage = YoloDetector._centerCropSquare(orientedImage);
+  final resizedImage = img.copyResize(squareImage, width: 224, height: 224);
   return <String, Object>{
     'input': YoloDetector._buildNchwInputBuffer(resizedImage),
     'resizedWidth': resizedImage.width,

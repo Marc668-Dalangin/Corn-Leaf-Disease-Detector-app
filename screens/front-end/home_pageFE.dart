@@ -5,6 +5,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../widgets/camera_button.dart';
 
@@ -349,11 +350,7 @@ class _HomePageFEState extends State<HomePageFE>
   Future<void> _handleLogout() async {
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null || currentUser.isAnonymous) {
-      if (!mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const LoginPage()),
-      );
+      await _signOutAndNavigateToLogin();
       return;
     }
 
@@ -379,8 +376,23 @@ class _HomePageFEState extends State<HomePageFE>
     );
 
     if (confirm == true) {
-      await FirebaseAuth.instance.signOut();
+      await _signOutAndNavigateToLogin();
     }
+  }
+
+  Future<void> _signOutAndNavigateToLogin() async {
+    await FirebaseAuth.instance.signOut();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isGuest', false);
+    await prefs.remove('user_token');
+    await prefs.remove('user_id');
+    GuestSessionService.instance.exitGuestMode();
+
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginPage()),
+      (route) => false,
+    );
   }
 
   double _uiScale(BuildContext context) {

@@ -77,7 +77,7 @@ class OfflineSyncService {
     var processStep = 0;
     try {
       final user = FirebaseAuth.instance.currentUser;
-      if (user == null) {
+      if (user == null || user.uid.isEmpty) {
         return const SyncReport(internetAvailable: false);
       }
 
@@ -244,12 +244,15 @@ class OfflineSyncService {
           }
         } else if (record.pendingRemoteAction == 'delete') {
           var permanentlyDeleted = false;
-          if (record.firestoreDocId != null) {
+          final docId = record.firestoreDocId ?? record.syncId;
+          if (docId != null && docId.isNotEmpty) {
             try {
               await DetectionHistoryFirestoreService.instance.deleteRecord(
                 uid: user.uid,
-                docId: record.firestoreDocId!,
-                collection: record.firestoreCollection,
+                docId: docId,
+                collection: record.firestoreDocId == null
+                    ? 'detections'
+                    : record.firestoreCollection,
               );
               permanentlyDeleted = true;
             } catch (_) {
@@ -392,18 +395,17 @@ class OfflineSyncService {
     }
   }
 
-  Future<void> syncUserHistory() async {
-    if (GuestSessionService.instance.isGuest) return;
-    if (_isHistorySyncing) return;
+  Future<bool> syncUserHistory() async {
+    if (GuestSessionService.instance.isGuest || _isHistorySyncing) return false;
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    if (user == null || user.uid.isEmpty) return false;
 
     _isHistorySyncing = true;
     try {
       final connectivityResult = await Connectivity().checkConnectivity();
       if (!_hasNetworkConnection(connectivityResult) ||
           !await hasInternetAccess()) {
-        return;
+        return false;
       }
 
       final cloudDocumentKeys = <String>{};
@@ -434,6 +436,7 @@ class OfflineSyncService {
         cloudDocumentKeys: cloudDocumentKeys,
         cloudSyncIds: cloudSyncIds,
       );
+      return true;
     } catch (error, stackTrace) {
       developer.log(
         'Failed to synchronize detection history',
@@ -450,7 +453,7 @@ class OfflineSyncService {
     if (GuestSessionService.instance.isGuest) return;
 
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    if (user == null || user.uid.isEmpty) return;
 
     try {
       final connectivityResult = await Connectivity().checkConnectivity();
@@ -489,24 +492,31 @@ class OfflineSyncService {
     if (GuestSessionService.instance.isGuest) return;
 
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    if (user == null || user.uid.isEmpty) return;
 
     var updateQueue = Future<void>.value();
     _historySubscription = DetectionHistoryFirestoreService.instance
         .watchHistory(uid: user.uid)
         .listen((snapshot) {
       updateQueue = updateQueue.then((_) async {
+        if (GuestSessionService.instance.isGuest ||
+            FirebaseAuth.instance.currentUser?.uid != user.uid) {
+          return;
+        }
         for (final change in snapshot.docChanges) {
           final doc = change.doc;
-          final data = doc.data();
-          if (data == null) {
-            if (change.type == DocumentChangeType.removed &&
-                !doc.metadata.isFromCache) {
-              await OfflineAnalysisStorage.instance
-                  .deleteByFirestoreDocId(doc.id);
+          if (change.type == DocumentChangeType.removed) {
+            if (!snapshot.metadata.isFromCache) {
+              await OfflineAnalysisStorage.instance.deleteByFirestoreDocId(
+                uid: user.uid,
+                docId: doc.id,
+                firestoreCollection: 'detections',
+              );
             }
             continue;
           }
+          final data = doc.data();
+          if (data == null) continue;
           await OfflineAnalysisStorage.instance.applyRemoteHistoryUpdate(
             uid: user.uid,
             docId: doc.id,

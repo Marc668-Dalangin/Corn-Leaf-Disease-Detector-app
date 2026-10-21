@@ -22,4 +22,8 @@ class GuestSessionService {
   void enterGuestMode() {
     _localGuestMode = true;
   }
+
+  void exitGuestMode() {
+    _localGuestMode = false;
+  }
 }

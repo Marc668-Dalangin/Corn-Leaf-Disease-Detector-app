@@ -38,7 +38,7 @@ Future<T> runWithBulkLoadingDialog<T>({
                 message,
                 textAlign: TextAlign.center,
                 style: Theme.of(dialogContext).textTheme.titleMedium?.copyWith(
-                      fontFamily: null,
+                      fontFamily: 'Arial',
                       fontWeight: FontWeight.w700,
                     ),
               ),
@@ -249,7 +249,7 @@ class _LoadingCardState extends State<_LoadingCard>
             widget.message,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontFamily: null,
+              fontFamily: 'Arial',
               color: Color(0xFF173A20),
               fontSize: 18,
               fontWeight: FontWeight.w800,
@@ -284,7 +284,7 @@ class _LoadingCardState extends State<_LoadingCard>
         key: key,
         textAlign: TextAlign.center,
         style: TextStyle(
-          fontFamily: null,
+          fontFamily: 'Arial',
           color: colorScheme.onSurfaceVariant,
           fontSize: 12,
           fontWeight: FontWeight.w600,

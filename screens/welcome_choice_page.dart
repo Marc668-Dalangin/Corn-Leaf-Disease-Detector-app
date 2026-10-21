@@ -11,12 +11,7 @@ import '../services/guest_session_service.dart';
 class WelcomeChoicePage extends StatefulWidget {
   const WelcomeChoicePage({super.key});
 
-  @override
-  State<WelcomeChoicePage> createState() => _WelcomeChoicePageState();
-}
-
-class _WelcomeChoicePageState extends State<WelcomeChoicePage> {
-  void _continueAsGuest() {
+  static void continueAsGuest(BuildContext context) {
     GuestSessionService.instance.enterGuestMode();
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const HomePage()),
@@ -25,7 +20,7 @@ class _WelcomeChoicePageState extends State<WelcomeChoicePage> {
     unawaited(_tryAnonymousSignIn());
   }
 
-  Future<void> _tryAnonymousSignIn() async {
+  static Future<void> _tryAnonymousSignIn() async {
     try {
       final connectivity = await Connectivity().checkConnectivity();
       final isOnline = connectivity.any(
@@ -40,6 +35,15 @@ class _WelcomeChoicePageState extends State<WelcomeChoicePage> {
     } catch (_) {
       GuestSessionService.instance.enterGuestMode();
     }
+  }
+
+  @override
+  State<WelcomeChoicePage> createState() => _WelcomeChoicePageState();
+}
+
+class _WelcomeChoicePageState extends State<WelcomeChoicePage> {
+  void _continueAsGuest() {
+    WelcomeChoicePage.continueAsGuest(context);
   }
 
   @override

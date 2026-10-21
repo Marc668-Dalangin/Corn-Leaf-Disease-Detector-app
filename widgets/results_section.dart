@@ -28,6 +28,9 @@ class _ResultsSectionState extends State<ResultsSection> {
   String? _currentUid;
   List<OfflineAnalysisRecord> _results = <OfflineAnalysisRecord>[];
   bool _isLoadingResults = true;
+  bool _isRecoveringCloudHistory = false;
+  String? _resultsLoadError;
+  String? _cloudHistoryError;
   StreamSubscription<void>? _storageSubscription;
   StreamSubscription<User?>? _authSubscription;
   int _refreshGeneration = 0;
@@ -74,6 +77,9 @@ class _ResultsSectionState extends State<ResultsSection> {
         _currentUid = null;
         _results = <OfflineAnalysisRecord>[];
         _isLoadingResults = false;
+        _isRecoveringCloudHistory = false;
+        _resultsLoadError = null;
+        _cloudHistoryError = null;
       });
       return;
     }
@@ -83,7 +89,7 @@ class _ResultsSectionState extends State<ResultsSection> {
 
     // Auth can briefly expose no current user while its session is restoring.
     // Keep the last local snapshot until a valid user is available again.
-    if (uid == null) {
+    if (uid == null || uid.isEmpty) {
       return;
     }
 
@@ -100,6 +106,11 @@ class _ResultsSectionState extends State<ResultsSection> {
     final shouldShowLoading = _results.isEmpty && hasChangedUser;
     setState(() {
       if (hasChangedUser) _results = <OfflineAnalysisRecord>[];
+      if (hasChangedUser) {
+        _resultsLoadError = null;
+        _cloudHistoryError = null;
+        _isRecoveringCloudHistory = false;
+      }
       _currentUid = uid;
       _isLoadingResults = shouldShowLoading;
     });
@@ -114,10 +125,14 @@ class _ResultsSectionState extends State<ResultsSection> {
         _currentUid = uid;
         _results = uniqueResults.values.toList(growable: false);
         _isLoadingResults = false;
+        _resultsLoadError = null;
       });
       if (syncCloud && _cloudSyncStartedForUid != uid) {
         _cloudSyncStartedForUid = uid;
-        unawaited(_syncCloudHistoryInBackground());
+        if (uniqueResults.isEmpty) {
+          setState(() => _isRecoveringCloudHistory = true);
+        }
+        unawaited(_syncCloudHistoryInBackground(uid));
       }
     } catch (error) {
       if (!mounted || generation != _refreshGeneration) return;
@@ -125,11 +140,13 @@ class _ResultsSectionState extends State<ResultsSection> {
       setState(() {
         _currentUid = uid;
         _isLoadingResults = false;
+        _resultsLoadError = 'Could not load saved history.';
       });
     }
   }
 
-  Future<void> _syncCloudHistoryInBackground() async {
+  Future<void> _syncCloudHistoryInBackground(String uid) async {
+    var historyVerified = false;
     try {
       await OfflineSyncService.instance.syncPendingRecords();
     } catch (error, stackTrace) {
@@ -140,13 +157,25 @@ class _ResultsSectionState extends State<ResultsSection> {
       );
     }
     try {
-      await OfflineSyncService.instance.syncUserHistory();
+      historyVerified = await OfflineSyncService.instance.syncUserHistory();
     } catch (error, stackTrace) {
       developer.log(
         'Background history recovery failed',
         error: error,
         stackTrace: stackTrace,
       );
+    } finally {
+      if (mounted && FirebaseAuth.instance.currentUser?.uid == uid) {
+        await _refreshResults(force: true);
+        if (mounted && FirebaseAuth.instance.currentUser?.uid == uid) {
+          setState(() {
+            _isRecoveringCloudHistory = false;
+            _cloudHistoryError = historyVerified
+                ? null
+                : 'Could not verify cloud history. Pull to refresh.';
+          });
+        }
+      }
     }
   }
 
@@ -242,7 +271,8 @@ class _ResultsSectionState extends State<ResultsSection> {
     final colorScheme = Theme.of(context).colorScheme;
     final localResults = _results;
 
-    if (_isLoadingResults && localResults.isEmpty) {
+    if ((_isLoadingResults || _isRecoveringCloudHistory) &&
+        localResults.isEmpty) {
       return const Column(
         children: [
           HistoryItemSkeleton(),
@@ -255,11 +285,13 @@ class _ResultsSectionState extends State<ResultsSection> {
     }
 
     if (localResults.isEmpty) {
+      final emptyMessage =
+          _resultsLoadError ?? _cloudHistoryError ?? 'No results yet';
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 20),
         child: Center(
           child: Text(
-            'No results yet',
+            emptyMessage,
             style: TextStyle(
               color: colorScheme.onSurfaceVariant,
               fontSize: 14,

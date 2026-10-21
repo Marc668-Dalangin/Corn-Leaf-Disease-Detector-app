@@ -81,8 +81,7 @@ class OfflineAnalysisStorage {
               ))
           .toList();
     } catch (_) {
-      await file.writeAsString('[]');
-      return <OfflineAnalysisRecord>[];
+      throw const FormatException('Local detection history is malformed.');
     }
   }
 
@@ -306,9 +305,18 @@ class OfflineAnalysisStorage {
         );
   }
 
-  Future<void> deleteByFirestoreDocId(String docId) async {
+  Future<void> deleteByFirestoreDocId({
+    required String uid,
+    required String docId,
+    required String firestoreCollection,
+  }) async {
     final records = await _readAll();
-    final updated = records.where((r) => r.firestoreDocId != docId).toList();
+    final updated = records
+        .where((record) =>
+            record.uid != uid ||
+            record.firestoreDocId != docId ||
+            record.firestoreCollection != firestoreCollection)
+        .toList();
     if (updated.length == records.length) return;
     await _writeAll(updated);
   }

@@ -53,6 +53,10 @@ class _LoginPageFEState extends State<LoginPageFE> {
           backgroundColor: const Color(0xFF2F8A3A),
           elevation: 0,
           centerTitle: true,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
           title: const Text(
             "",
             style: TextStyle(
