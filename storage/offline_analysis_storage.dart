@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:path/path.dart' as p;
 
 import 'offline_analysis_storage_model.dart';
+import '../services/guest_session_service.dart';
 import '../utils/offline_storage_paths.dart';
 
 class OfflineAnalysisStorage {
@@ -63,6 +64,10 @@ class OfflineAnalysisStorage {
   }
 
   Future<List<OfflineAnalysisRecord>> _readAll() async {
+    if (GuestSessionService.instance.isGuest) {
+      return <OfflineAnalysisRecord>[];
+    }
+
     final file = await _ensureDbFile();
     final content = await file.readAsString();
     final trimmed = content.trim();
@@ -82,6 +87,8 @@ class OfflineAnalysisStorage {
   }
 
   Future<void> _writeAll(List<OfflineAnalysisRecord> records) async {
+    if (GuestSessionService.instance.isGuest) return;
+
     final file = await _ensureDbFile();
     final encoded = jsonEncode(records.map((r) => r.toJson()).toList());
     await file.writeAsString(encoded);
@@ -98,6 +105,8 @@ class OfflineAnalysisStorage {
     List<String> symptoms = const <String>[],
     List<String> recommendations = const <String>[],
   }) async {
+    if (GuestSessionService.instance.isGuest) return -1;
+
     final records = await _readAll();
     final nextId =
         (records.map((e) => e.id).fold<int>(0, (a, b) => b > a ? b : a)) + 1;

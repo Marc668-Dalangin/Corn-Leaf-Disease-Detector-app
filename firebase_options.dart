@@ -32,18 +32,18 @@ class DefaultFirebaseOptions {
     apiKey: 'AIzaSyD9sk-8Mc6iF_LbONd6oFyvmvqfMzAVNeU',
     appId: '1:87752125854:web:ce9015ffb83fcce6e73a8f',
     messagingSenderId: '87752125854',
-    projectId: 'corn-disease-app',
+    projectId: 'corn-disease-app-a7fe5',
     authDomain: 'corn-disease-app.firebaseapp.com',
     storageBucket: 'corn-disease-app.firebasestorage.app',
     measurementId: 'G-SWR0H5VYN3',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyAVrYiGmD9AFSYdeB-uJFYiBVaop7TvMIk',
-    appId: '1:87752125854:android:a543576a45ae9dd7e73a8f',
-    messagingSenderId: '87752125854',
-    projectId: 'corn-disease-app',
-    storageBucket: 'corn-disease-app.firebasestorage.app',
+    apiKey: 'AIzaSyBv3tCG6MQgf5jzRsRN05OVzC4UFZI2x6A',
+    appId: '1:161403938536:android:62fffc651c6607f45a4b5d',
+    messagingSenderId: '161403938536',
+    projectId: 'corn-disease-app-a7fe5',
+    storageBucket: 'corn-disease-app-a7fe5.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(

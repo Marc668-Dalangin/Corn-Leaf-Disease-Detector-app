@@ -1,9 +1,46 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'home_page.dart';
 import 'login_page.dart';
+import '../services/guest_session_service.dart';
 
-class WelcomeChoicePage extends StatelessWidget {
+class WelcomeChoicePage extends StatefulWidget {
   const WelcomeChoicePage({super.key});
+
+  @override
+  State<WelcomeChoicePage> createState() => _WelcomeChoicePageState();
+}
+
+class _WelcomeChoicePageState extends State<WelcomeChoicePage> {
+  void _continueAsGuest() {
+    GuestSessionService.instance.enterGuestMode();
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const HomePage()),
+      (route) => false,
+    );
+    unawaited(_tryAnonymousSignIn());
+  }
+
+  Future<void> _tryAnonymousSignIn() async {
+    try {
+      final connectivity = await Connectivity().checkConnectivity();
+      final isOnline = connectivity.any(
+        (result) =>
+            result == ConnectivityResult.wifi ||
+            result == ConnectivityResult.mobile ||
+            result == ConnectivityResult.ethernet,
+      );
+      if (!isOnline) return;
+
+      await FirebaseAuth.instance.signInAnonymously();
+    } catch (_) {
+      GuestSessionService.instance.enterGuestMode();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +80,7 @@ class WelcomeChoicePage extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                'Log in or create an account to continue.',
+                'Log in, create an account, or continue as a guest.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
@@ -67,12 +104,30 @@ class WelcomeChoicePage extends StatelessWidget {
                     ),
                   ),
                   child: const Text(
-                    'Login',
+                    'Log In / Register',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 17,
                       fontWeight: FontWeight.bold,
                     ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 54,
+                child: OutlinedButton(
+                  onPressed: _continueAsGuest,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF2F7F39),
+                    side: const BorderSide(color: Color(0xFF2F7F39)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text(
+                    'Continue as Guest',
+                    style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
               ),

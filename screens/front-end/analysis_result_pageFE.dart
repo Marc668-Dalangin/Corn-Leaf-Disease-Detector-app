@@ -17,6 +17,7 @@ class AnalysisResultPageFE extends StatefulWidget {
   final VoidCallback onAnalyzedAnotherImage;
   final VoidCallback onBackToHome;
   final Future<void> Function() onSaveResult;
+  final bool allowSaving;
 
   const AnalysisResultPageFE({
     super.key,
@@ -26,6 +27,7 @@ class AnalysisResultPageFE extends StatefulWidget {
     required this.onAnalyzedAnotherImage,
     required this.onBackToHome,
     required this.onSaveResult,
+    this.allowSaving = true,
   });
 
   @override
@@ -231,7 +233,7 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                         ),
                       ],
                     ),
-                    if (!isInconclusive) ...[
+                    if (!isInconclusive && widget.allowSaving) ...[
                       SizedBox(height: 12 * uiScale),
                       Row(
                         children: [

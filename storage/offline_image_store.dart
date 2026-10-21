@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../services/guest_session_service.dart';
 import 'package:path/path.dart' as p;
 
 import '../utils/offline_storage_paths.dart';
@@ -13,6 +14,8 @@ class OfflineImageStore {
     required File sourceImage,
     required String uid,
   }) async {
+    if (GuestSessionService.instance.isGuest) return sourceImage.path;
+
     final imagesDir = await OfflineStoragePaths.getImagesDir(uid: uid);
 
     if (!await imagesDir.exists()) {

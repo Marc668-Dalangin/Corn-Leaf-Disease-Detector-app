@@ -5,6 +5,8 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image/image.dart' as image_codec;
 import 'package:path/path.dart' as p;
 
+import 'guest_session_service.dart';
+
 class DetectionImageUploadService {
   DetectionImageUploadService._();
 
@@ -31,6 +33,10 @@ class DetectionImageUploadService {
     required int timestamp,
     void Function(int step)? onStepChanged,
   }) async {
+    if (GuestSessionService.instance.isGuest) {
+      throw StateError('Guest results cannot be uploaded.');
+    }
+
     onStepChanged?.call(1);
     if (!imageFile.existsSync()) {
       throw FileSystemException(

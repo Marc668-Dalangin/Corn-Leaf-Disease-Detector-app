@@ -74,11 +74,6 @@ class AnalysisResultViewModel {
 
   static bool isConfirmedDisease(ImageAnalysisResult result) {
     final label = result.topLabel.toLowerCase().replaceAll('-', '_');
-    final meetsPredictionThreshold =
-        result.topLabelConfidence >= YoloDetector.minimumPredictionConfidence ||
-            result.predictionMargin >= YoloDetector.minimumPredictionMargin;
-    return result.isCornLeaf &&
-        meetsPredictionThreshold &&
-        _diseaseLabels.contains(label);
+    return result.isCornLeaf && _diseaseLabels.contains(label);
   }
 }

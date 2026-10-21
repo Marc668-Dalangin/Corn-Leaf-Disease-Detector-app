@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../services/detection_image_upload_service.dart';
+import '../services/guest_session_service.dart';
 import '../screens/analysis_description_page.dart';
 import '../storage/offline_analysis_storage.dart';
 import '../storage/offline_analysis_storage_model.dart';
@@ -66,6 +67,17 @@ class _ResultsSectionState extends State<ResultsSection> {
     bool force = false,
     bool syncCloud = false,
   }) async {
+    if (GuestSessionService.instance.isGuest) {
+      ++_refreshGeneration;
+      if (!mounted) return;
+      setState(() {
+        _currentUid = null;
+        _results = <OfflineAnalysisRecord>[];
+        _isLoadingResults = false;
+      });
+      return;
+    }
+
     final user = _auth.currentUser;
     final uid = user?.uid;
 

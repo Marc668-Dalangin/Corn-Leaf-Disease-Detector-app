@@ -37,7 +37,7 @@ class _ClassifyScreenState extends State<ClassifyScreen> {
         _status = 'Model loaded';
       } else {
         _status = _classifier.lastError ??
-            'Model not found (place plant_disease_model.tflite in assets/models)';
+            'Model not found (place model.tflite in assets/models)';
       }
     });
   }

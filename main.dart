@@ -6,15 +6,17 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'theme/app_theme.dart';
 import 'screens/home_page.dart';
-import 'screens/login_page.dart';
 import 'firebase_options.dart';
 import 'screens/front-end/profile_and_settings_routes.dart';
+import 'screens/welcome_choice_page.dart';
 import 'storage/app_settings_storage.dart';
 import 'widgets/app_loading_overlay.dart';
 import 'storage/offline_sync_service.dart';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'debug/run_inference_debug.dart';
+import 'features/legal/consent_service.dart';
+import 'features/legal/user_consent_page.dart';
 
 Future<void> _activateAppCheck() async {
   if (kDebugMode) {
@@ -107,9 +109,42 @@ class _AppState extends State<App> {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
-      home: const AuthWrapper(),
+      home: const _LaunchGate(),
       routes: ProfileAndSettingsRoutes.routes,
       debugShowCheckedModeBanner: false,
+    );
+  }
+}
+
+class _LaunchGate extends StatefulWidget {
+  const _LaunchGate();
+
+  @override
+  State<_LaunchGate> createState() => _LaunchGateState();
+}
+
+class _LaunchGateState extends State<_LaunchGate> {
+  late final Future<bool> _consentCheck;
+
+  @override
+  void initState() {
+    super.initState();
+    _consentCheck = ConsentService.instance.hasAcceptedConsent();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<bool>(
+      future: _consentCheck,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const AppLoadingScreen(message: 'Checking privacy consent...');
+        }
+        if (snapshot.data != true) {
+          return const UserConsentPage();
+        }
+        return const AuthWrapper();
+      },
     );
   }
 }
@@ -128,7 +163,7 @@ class AuthWrapper extends StatelessWidget {
         if (snapshot.data != null) {
           return const HomePage();
         }
-        return const LoginPage();
+        return const WelcomeChoicePage();
       },
     );
   }

@@ -20,6 +20,7 @@ import '../../storage/offline_image_store.dart';
 import '../../storage/offline_sync_service.dart';
 import '../../services/analysis_result_view_model.dart';
 import '../../services/detection_image_upload_service.dart';
+import '../../services/guest_session_service.dart';
 import '../../services/yolo_detector.dart';
 import '../../data/disease_data.dart';
 
@@ -130,7 +131,8 @@ class _HomePageFEState extends State<HomePageFE>
             result?.secondaryResult?.label,
             result?.secondaryResult?.confidence,
           );
-      if (isAccepted) {
+      final isGuest = GuestSessionService.instance.isGuest;
+      if (isAccepted && !isGuest) {
         unawaited(saveOnce());
       }
 
@@ -143,7 +145,8 @@ class _HomePageFEState extends State<HomePageFE>
               diseaseName: predicted,
               onAnalyzedAnotherImage: _resetToHome,
               onBackToHome: _resetToHome,
-              onSaveResult: saveOnce,
+              allowSaving: !isGuest,
+              onSaveResult: isGuest ? () async {} : saveOnce,
             ),
           ),
         );
@@ -175,6 +178,8 @@ class _HomePageFEState extends State<HomePageFE>
     String? secondaryLabel,
     double? secondaryConfidence,
   ) async {
+    if (GuestSessionService.instance.isGuest) return;
+
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
@@ -343,7 +348,7 @@ class _HomePageFEState extends State<HomePageFE>
 
   Future<void> _handleLogout() async {
     final currentUser = FirebaseAuth.instance.currentUser;
-    if (currentUser == null) {
+    if (currentUser == null || currentUser.isAnonymous) {
       if (!mounted) return;
       Navigator.push(
         context,
@@ -401,7 +406,7 @@ class _HomePageFEState extends State<HomePageFE>
     final colorScheme = Theme.of(context).colorScheme;
     final onSurface = colorScheme.onSurface;
     final currentUser = FirebaseAuth.instance.currentUser;
-    final isGuest = currentUser == null;
+    final isGuest = currentUser == null || currentUser.isAnonymous;
 
     return AppLoadingOverlay(
       isLoading: _isAnalyzing,

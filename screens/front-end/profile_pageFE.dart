@@ -38,7 +38,7 @@ class ProfilePageFE extends StatelessWidget {
     final horizontalPadding = isTablet ? (isLandscape ? 20.0 : 24.0) : 20.0;
 
     final user = FirebaseAuth.instance.currentUser;
-    final isGuest = user == null;
+    final isGuest = user == null || user.isAnonymous;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final selectedThemeMode =

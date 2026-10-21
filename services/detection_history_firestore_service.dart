@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'detection_image_upload_service.dart';
+import 'guest_session_service.dart';
 import '../storage/offline_analysis_storage_model.dart';
 
 class DetectionHistoryFirestoreService {
@@ -34,6 +35,10 @@ class DetectionHistoryFirestoreService {
     required OfflineAnalysisRecord record,
     required String imageUrl,
   }) async {
+    if (GuestSessionService.instance.isGuest) {
+      throw StateError('Guest results cannot be saved.');
+    }
+
     if (!DetectionImageUploadService.isValidHttpsDownloadUrl(imageUrl)) {
       throw ArgumentError.value(
           imageUrl, 'imageUrl', 'Must be a valid HTTPS URL.');
@@ -75,6 +80,8 @@ class DetectionHistoryFirestoreService {
     required String docId,
     String collection = 'detections',
   }) async {
+    if (GuestSessionService.instance.isGuest) return;
+
     await _refFor(uid, collection).doc(docId).update({
       'is_trashed': true,
       'deletedAt': FieldValue.serverTimestamp(),
@@ -86,6 +93,8 @@ class DetectionHistoryFirestoreService {
     required String docId,
     String collection = 'detections',
   }) async {
+    if (GuestSessionService.instance.isGuest) return;
+
     await _refFor(uid, collection).doc(docId).update({
       'is_trashed': false,
       'deletedAt': FieldValue.delete(),
@@ -97,6 +106,8 @@ class DetectionHistoryFirestoreService {
     required String docId,
     String collection = 'detections',
   }) async {
+    if (GuestSessionService.instance.isGuest) return;
+
     await _refFor(uid, collection).doc(docId).delete();
   }
 

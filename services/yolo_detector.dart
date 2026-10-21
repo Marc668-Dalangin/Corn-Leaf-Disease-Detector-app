@@ -124,7 +124,7 @@ class YoloDetector {
   static final YoloDetector instance = YoloDetector._();
 
   static const List<String> _cornLeafModelAssetCandidates = <String>[
-    'assets/models/plant_disease_model.tflite',
+    'assets/models/model.tflite',
   ];
   static const String _labelsAssetPath = 'assets/models/labels.txt';
   static const List<String> classLabels = <String>[
@@ -153,12 +153,10 @@ class YoloDetector {
   // Hard cap: the UI/tests expect exactly the 7-stage model labels.
   static const int _expectedCornClasses = 7;
   static const int nonCornLeafClassIndex = 6;
-  static const double confidenceThreshold = 0.35;
   static const double minimumPredictionConfidence = 0.35;
   static const double minimumPredictionMargin = 0.10;
   static const double nonCornLeafSignificantProbability = 0.10;
   static const double minimumCornLeafProbability = 0.60;
-  static const double minimumVegetationCoverage = 0.15;
   static const double _defaultThreshold = 0.50;
   static double modelConfidenceThreshold = _defaultThreshold;
 
@@ -291,12 +289,9 @@ class YoloDetector {
         debugPrint(
             '[YoloDetector] Candidate output shape: $outputShape type=${outputTensor.type}');
 
-        final bool inputOk = inputShape.length == 4 &&
-            inputShape[0] == 1 &&
-            inputShape[1] == 224 &&
-            inputShape[2] == 224 &&
-            inputShape[3] == _inputChannels &&
-            inputTensor.type == TensorType.float32;
+        final bool inputOk =
+            listEquals(inputShape, <int>[1, _inputChannels, 224, 224]) &&
+                inputTensor.type == TensorType.float32;
 
         final bool outputOk = outputShape.length == 2 &&
             outputShape[0] == 1 &&
@@ -305,7 +300,8 @@ class YoloDetector {
 
         if (!inputOk) {
           rejectionReason =
-              'Rejected: expected float32 input [1,224,224,3], got $inputShape ${inputTensor.type}';
+              'Rejected: expected float32 NCHW RGB input [1,3,224,224], '
+              'got $inputShape ${inputTensor.type}';
           debugPrint('[YoloDetector] $rejectionReason');
           candidate.close();
           candidate = null;
@@ -370,7 +366,6 @@ class YoloDetector {
     bool runInferenceInBackground = false,
   }) async {
     final bytes = await imageFile.readAsBytes();
-    final preprocessing = await _preprocessImageWithMetadata(bytes);
 
     debugPrint('=========================');
     debugPrint('MODEL LOADING');
@@ -401,17 +396,30 @@ class YoloDetector {
     debugPrint('IMAGE PREPROCESSING');
     debugPrint('=========================');
 
+    final preprocessing = await _preprocessImageWithMetadata(
+      bytes,
+      width: _inputWidth,
+      height: _inputHeight,
+    );
     final preprocessed = preprocessing['input']! as Float32List;
 
+    debugPrint(
+      '[YoloDetector] Resized image dimensions: '
+      '${preprocessing['resizedWidth']}x${preprocessing['resizedHeight']}',
+    );
+    debugPrint(
+      '[YoloDetector] Input tensor array shape: ${preprocessing['inputShape']}',
+    );
     debugPrint('[YoloDetector] Input buffer length: ${preprocessed.length}');
     debugPrint(
         '[YoloDetector] Input buffer first20 floats: ${preprocessed.take(math.min(20, preprocessed.length)).toList()}');
-    final centerPixelIndex = 224 * 112 * 3;
+    final centerPixelIndex =
+        (_inputHeight ~/ 2) * _inputWidth + (_inputWidth ~/ 2);
     print(
       '[CLASSIFIER FIXED] Normalized RGB Sample (Center Pixel): '
       'R=${preprocessed[centerPixelIndex]}, '
-      'G=${preprocessed[centerPixelIndex + 1]}, '
-      'B=${preprocessed[centerPixelIndex + 2]}',
+      'G=${preprocessed[(_inputWidth * _inputHeight) + centerPixelIndex]}, '
+      'B=${preprocessed[(2 * _inputWidth * _inputHeight) + centerPixelIndex]}',
     );
 
     debugPrint('=========================');
@@ -427,7 +435,9 @@ class YoloDetector {
     debugPrint('OUTPUT');
     debugPrint('=========================');
     debugPrint('[YoloDetector] Raw output vector length: ${rawOutputs.length}');
-    debugPrint('[YoloDetector] Raw output vector: $rawOutputs');
+    debugPrint(
+      '[YoloDetector] Raw model output before thresholding: $rawOutputs',
+    );
 
     if (rawOutputs.isEmpty) {
       throw StateError('Inference succeeded but produced empty output');
@@ -449,7 +459,10 @@ class YoloDetector {
     debugPrint('INSTRUMENTATION SUMMARY');
     debugPrint('=========================');
     debugPrint('Argmax index: $topIndex');
-    debugPrint('Argmax value: ${prediction.primaryResult.confidence}');
+    debugPrint(
+      'Argmax confidence: '
+      '${(prediction.primaryResult.confidence * 100).toStringAsFixed(2)}%',
+    );
     debugPrint('Mapped model label: ${result.topLabel}');
     debugPrint('Display label: $displayLabel');
     debugPrint('Confidence: ${result.topLabelConfidence}');
@@ -513,63 +526,8 @@ class YoloDetector {
     return _analysisResultForPrediction(prediction);
   }
 
-  static List<double> normalizeModelOutputForTesting(List<double> rawOutputs) =>
-      _normalizeModelOutput(rawOutputs);
-
   ClassificationResult parsePredictions(List<double> rawOutputs) =>
       _parsePredictions(rawOutputs, _buildModelOrderedLabels());
-
-  static double leafLikePixelCoverageForTesting(img.Image image) =>
-      _leafLikePixelCoverage(image);
-
-  static bool isVegetationCoverageSufficientForTesting(img.Image image) =>
-      _leafLikePixelCoverage(image) >= minimumVegetationCoverage;
-
-  static ImageAnalysisResult _invalidImageResult({double confidence = 0.0}) {
-    return ImageAnalysisResult(
-      status: 'Invalid Image Detected',
-      confidence: confidence,
-      topLabel: 'invalid_image_detected',
-      topLabelConfidence: confidence,
-      isCornLeaf: false,
-      cornLeafInference: CornLeafInference(
-        isCornLeaf: false,
-        cornLeafConfidence: confidence,
-        topLabel: 'invalid_image_detected',
-        topLabelConfidence: confidence,
-        usedGreenFallback: false,
-        greenRatio: 0.0,
-        avgSaturation: 0.0,
-        avgValue: 0.0,
-        blurScore: 0.0,
-        referenceSimilarity: 0.0,
-        allProbabilities: const <String, double>{},
-      ),
-      diseaseInference: null,
-    );
-  }
-
-  static ImageAnalysisResult _uncertainResult(
-    double confidence, {
-    required double margin,
-    ClassPrediction? primaryResult,
-    ClassPrediction? secondaryResult,
-  }) {
-    return ImageAnalysisResult(
-      status: 'Inconclusive',
-      confidence: confidence,
-      topLabel: primaryResult?.label ?? 'uncertain',
-      topLabelConfidence: confidence,
-      isCornLeaf: false,
-      predictionMargin: margin,
-      message:
-          'Borderline match (low confidence). Please capture a closer photo focusing directly on the edge of the leaf spot.',
-      cornLeafInference: null,
-      diseaseInference: null,
-      primaryResult: primaryResult,
-      secondaryResult: secondaryResult,
-    );
-  }
 
   Future<CornLeafInference?> classifyCornLeaf(
     File imageFile, {
@@ -816,19 +774,26 @@ class YoloDetector {
     required List<double> probabilities,
     required List<String> labels,
   }) {
-    if (probabilities.isEmpty || labels.isEmpty) return 'healthy_corn_leaf';
+    if (probabilities.isEmpty || probabilities.length != labels.length) {
+      throw StateError(
+        'Expected one label per model score, got '
+        '${probabilities.length} scores and ${labels.length} labels',
+      );
+    }
     var best = 0;
     for (var i = 1; i < probabilities.length; i++) {
       if (probabilities[i] > probabilities[best]) best = i;
     }
-    final raw = best < labels.length ? labels[best] : labels.first;
+    final raw = labels[best];
     return raw == 'non_corn_leaf' || raw == 'not_corn_leaf'
         ? 'non_corn_leaf'
         : raw;
   }
 
   static int selectDiseaseTopIndex(List<double> probabilities) {
-    if (probabilities.isEmpty) return 0;
+    if (probabilities.isEmpty) {
+      throw StateError('Cannot select a class from empty model output');
+    }
     var best = 0;
     for (var i = 1; i < probabilities.length; i++) {
       if (probabilities[i] > probabilities[best]) best = i;
@@ -890,17 +855,8 @@ class YoloDetector {
       );
     }
 
-    final outputProbabilities = _normalizeModelOutput(rawOutputs);
-    debugPrint('=== TFLITE RAW INFERENCE LOG ===');
-    for (var i = 0; i < outputProbabilities.length; i++) {
-      final label = i < classLabels.length ? classLabels[i] : 'Unknown';
-      debugPrint(
-        'Index $i [$label]: '
-        '${(outputProbabilities[i] * 100).toStringAsFixed(2)}%',
-      );
-    }
-
-    // Extract Primary (Top-1)
+    final outputProbabilities = List<double>.from(rawOutputs);
+    // Extract primary and secondary classes from the model output as-is.
     int primaryIndex = 0;
     double primaryMax = outputProbabilities[0];
     for (int i = 1; i < outputProbabilities.length; i++) {
@@ -920,7 +876,6 @@ class YoloDetector {
         secondaryIndex = i;
       }
     }
-
     final primaryResult = ClassPrediction(
       label: labels[primaryIndex],
       confidence: primaryMax,
@@ -941,30 +896,7 @@ class YoloDetector {
       secondaryResult = null;
     }
 
-    final sortedIndices =
-        List<int>.generate(outputProbabilities.length, (i) => i)
-          ..sort((a, b) {
-            final confidenceOrder =
-                outputProbabilities[b].compareTo(outputProbabilities[a]);
-            return confidenceOrder != 0 ? confidenceOrder : a.compareTo(b);
-          });
-    final topIndex = sortedIndices[0];
-    final secondIndex = sortedIndices[1];
-    final p1 = outputProbabilities[topIndex];
-    final p2 = outputProbabilities[secondIndex];
-    final margin = p1 - p2;
-    final topLabel = labels[topIndex];
-    final secondLabel = labels[secondIndex];
-    print(
-      '[CLASSIFIER SHARPENED] Top 1: $topLabel (${(p1 * 100).toStringAsFixed(1)}%), '
-      'Top 2: $secondLabel (${(p2 * 100).toStringAsFixed(1)}%), '
-      'Margin: ${(margin * 100).toStringAsFixed(1)}%',
-    );
-    final sortedTopPredictions = sortedIndices
-        .map((index) =>
-            '${labels[index]}: ${(outputProbabilities[index] * 100).toStringAsFixed(1)}%')
-        .join(', ');
-    debugPrint('Sorted Top Predictions: $sortedTopPredictions');
+    final margin = primaryMax - secondaryMax;
 
     final isNonCornPrediction = primaryIndex == nonCornLeafClassIndex;
 
@@ -983,29 +915,12 @@ class YoloDetector {
     ClassificationResult prediction,
   ) {
     final primary = prediction.primaryResult;
-    if (primary.confidence < minimumPredictionConfidence &&
-        prediction.margin < minimumPredictionMargin) {
-      return _uncertainResult(
-        primary.confidence,
-        margin: prediction.margin,
-        primaryResult: primary,
-        secondaryResult: prediction.secondaryResult,
-      );
-    }
-
     if (!prediction.isCornLeaf) {
-      final double nonCornConfidence =
-          nonCornLeafClassIndex < prediction.probabilities.length
-              ? prediction.probabilities[nonCornLeafClassIndex]
-              : primary.confidence;
-      final String topLabelVal = primary.index == nonCornLeafClassIndex
-          ? primary.label
-          : 'non_corn_leaf';
       return ImageAnalysisResult(
         status: 'Not Corn Leaf',
-        confidence: nonCornConfidence,
-        topLabel: topLabelVal,
-        topLabelConfidence: nonCornConfidence,
+        confidence: primary.confidence,
+        topLabel: primary.label,
+        topLabelConfidence: primary.confidence,
         isCornLeaf: false,
         predictionMargin: prediction.margin,
         cornLeafInference: null,
@@ -1022,9 +937,7 @@ class YoloDetector {
     final allProbabilities = <String, double>{};
     for (var i = 0; i < prediction.probabilities.length; i++) {
       final score = prediction.probabilities[i];
-      if (score >= confidenceThreshold) {
-        allProbabilities[_modelOrderedSingleModelLabels[i]] = score;
-      }
+      allProbabilities[_modelOrderedSingleModelLabels[i]] = score;
     }
 
     final inference = CornLeafInference(
@@ -1059,35 +972,33 @@ class YoloDetector {
     return List<String>.unmodifiable(_labels);
   }
 
-  static Float32List _preprocessImage(img.Image image) {
-    return _buildRgbInputBuffer(_letterboxAndResize(image));
-  }
-
-  static img.Image _letterboxAndResize(img.Image image) {
-    final maxDim = math.max(image.width, image.height);
-    final paddedImage = img.Image(width: maxDim, height: maxDim);
-    paddedImage.clear(img.ColorRgb8(0, 0, 0));
-    final dstX = (maxDim - image.width) ~/ 2;
-    final dstY = (maxDim - image.height) ~/ 2;
-    img.compositeImage(paddedImage, image, dstX: dstX, dstY: dstY);
-    return img.copyResize(
-      paddedImage,
-      width: _inputWidth,
-      height: _inputHeight,
+  static Float32List _preprocessImage(
+    img.Image image, {
+    int? width,
+    int? height,
+  }) {
+    final targetWidth = width ?? _inputWidth;
+    final targetHeight = height ?? _inputHeight;
+    if (targetWidth != _inputWidth || targetHeight != _inputHeight) {
+      throw ArgumentError('Classifier input must be 224x224');
+    }
+    return _buildNchwInputBuffer(
+      img.copyResize(image, width: _inputWidth, height: _inputHeight),
     );
   }
 
-  static Float32List _buildRgbInputBuffer(img.Image resizedImage) {
+  static Float32List _buildNchwInputBuffer(img.Image resizedImage) {
+    const planeSize = _inputWidth * _inputHeight;
     final inputBuffer = Float32List(
-      1 * _inputWidth * _inputHeight * _inputChannels,
+      1 * _inputChannels * _inputHeight * _inputWidth,
     );
-    var bufferIndex = 0;
-    for (var y = 0; y < _inputHeight; y++) {
-      for (var x = 0; x < _inputWidth; x++) {
+    for (var y = 0; y < resizedImage.height; y++) {
+      for (var x = 0; x < resizedImage.width; x++) {
         final pixel = resizedImage.getPixel(x, y);
-        inputBuffer[bufferIndex++] = pixel.r.toDouble();
-        inputBuffer[bufferIndex++] = pixel.g.toDouble();
-        inputBuffer[bufferIndex++] = pixel.b.toDouble();
+        final pixelIndex = y * _inputWidth + x;
+        inputBuffer[pixelIndex] = pixel.r.toDouble() / 255.0;
+        inputBuffer[planeSize + pixelIndex] = pixel.g.toDouble() / 255.0;
+        inputBuffer[(2 * planeSize) + pixelIndex] = pixel.b.toDouble() / 255.0;
       }
     }
 
@@ -1095,92 +1006,87 @@ class YoloDetector {
   }
 
   static List<List<List<List<double>>>> _buildFloatInputTensor(
-    Float32List inputValues,
-  ) =>
-      List<List<List<List<double>>>>.generate(
-        1,
-        (_) => List<List<List<double>>>.generate(
-          _inputHeight,
-          (y) => List<List<double>>.generate(
-            _inputWidth,
-            (x) => List<double>.generate(
-              _inputChannels,
-              (channel) => inputValues[
-                  ((y * _inputWidth + x) * _inputChannels) + channel],
-              growable: false,
-            ),
+    Float32List inputValues, {
+    int? width,
+    int? height,
+  }) {
+    final inputWidth = width ?? _inputWidth;
+    final inputHeight = height ?? _inputHeight;
+    return List<List<List<List<double>>>>.generate(
+      1,
+      (_) => List<List<List<double>>>.generate(
+        _inputChannels,
+        (channel) => List<List<double>>.generate(
+          inputHeight,
+          (y) => List<double>.generate(
+            inputWidth,
+            (x) => inputValues[
+                (channel * inputHeight * inputWidth) + (y * inputWidth) + x],
             growable: false,
           ),
           growable: false,
         ),
         growable: false,
-      );
+      ),
+      growable: false,
+    );
+  }
 
-  static Float32List preprocessImageForTesting(img.Image image) =>
-      _preprocessImage(image);
+  static Float32List preprocessImageForTesting(
+    img.Image image, {
+    int? inputWidth,
+    int? inputHeight,
+  }) =>
+      _preprocessImage(
+        image,
+        width: inputWidth,
+        height: inputHeight,
+      );
 
   static Future<Float32List> preprocessImageBytesForTesting(
     Uint8List bytes,
   ) async {
-    final result = await compute(_decodeAndPreprocessImage, bytes);
+    final result = await compute(_decodeAndPreprocessImage, <String, Object>{
+      'bytes': bytes,
+      'width': _inputWidth,
+      'height': _inputHeight,
+    });
     return result['input']! as Float32List;
   }
 
   static Future<Float32List> preprocessImage(Uint8List bytes) async {
     final result = await compute(
       _decodeAndPreprocessImage,
-      bytes,
+      <String, Object>{
+        'bytes': bytes,
+        'width': _inputWidth,
+        'height': _inputHeight,
+      },
       debugLabel: 'decode-and-preprocess-classifier-image',
     );
     return result['input']! as Float32List;
   }
 
   static Future<Map<String, Object>> _preprocessImageWithMetadata(
-    Uint8List bytes,
-  ) =>
+    Uint8List bytes, {
+    required int width,
+    required int height,
+  }) =>
       compute(
         _decodeAndPreprocessImage,
-        bytes,
+        <String, Object>{
+          'bytes': bytes,
+          'width': width,
+          'height': height,
+        },
         debugLabel: 'decode-and-preprocess-classifier-image',
       );
-
-  static double _leafLikePixelCoverage(img.Image image) {
-    var leafLikePixelCount = 0;
-    final totalPixelCount = image.width * image.height;
-    if (totalPixelCount == 0) return 0.0;
-
-    for (var y = 0; y < image.height; y++) {
-      for (var x = 0; x < image.width; x++) {
-        final pixel = image.getPixel(x, y);
-        final red = pixel.r.toDouble() / 255.0;
-        final green = pixel.g.toDouble() / 255.0;
-        final blue = pixel.b.toDouble() / 255.0;
-        final maxChannel = math.max(red, math.max(green, blue));
-        final minChannel = math.min(red, math.min(green, blue));
-        final chroma = maxChannel - minChannel;
-        if (chroma == 0.0 || maxChannel < 0.12) continue;
-
-        final saturation = chroma / maxChannel;
-        if (saturation < 0.15) continue;
-
-        var hue = switch (maxChannel) {
-          _ when maxChannel == red => 60.0 * (((green - blue) / chroma) % 6.0),
-          _ when maxChannel == green => 60.0 * ((blue - red) / chroma + 2.0),
-          _ => 60.0 * ((red - green) / chroma + 4.0),
-        };
-        if (hue < 0.0) hue += 360.0;
-        if (hue >= 35.0 && hue <= 160.0) leafLikePixelCount++;
-      }
-    }
-
-    return leafLikePixelCount / totalPixelCount;
-  }
 
   Future<List<double>> runInference(
     Float32List tensor, {
     bool runInBackground = false,
   }) async {
-    final inputValues = tensor;
+    final inputValues = Float32List.fromList(tensor);
     final interpreter = _interpreter;
     if (interpreter == null) {
       throw StateError('Interpreter is null');
@@ -1190,10 +1096,11 @@ class YoloDetector {
     final inputShape = inputTensor.shape.map((value) => value.toInt()).toList();
     final outputShape =
         outputTensor.shape.map((value) => value.toInt()).toList();
-    if (!listEquals(inputShape, <int>[1, 224, 224, 3]) ||
+    if (!listEquals(inputShape, <int>[1, 3, _inputHeight, _inputWidth]) ||
         inputTensor.type != TensorType.float32) {
       throw StateError(
-        'Expected float32 classifier input [1,224,224,3], '
+        'Expected float32 classifier input '
+        '[1,3,$_inputHeight,$_inputWidth], '
         'got $inputShape ${inputTensor.type}',
       );
     }
@@ -1204,9 +1111,10 @@ class YoloDetector {
         'got $outputShape ${outputTensor.type}',
       );
     }
-    if (inputValues.length != 224 * 224 * 3) {
+    if (inputValues.length != 1 * 3 * _inputHeight * _inputWidth) {
       throw StateError(
-        'Expected 150528 preprocessed floats, got ${inputValues.length}',
+        'Expected ${1 * 3 * _inputHeight * _inputWidth} preprocessed floats, '
+        'got ${inputValues.length}',
       );
     }
     final tensorMin = inputValues.reduce((a, b) => a < b ? a : b);
@@ -1231,30 +1139,39 @@ class YoloDetector {
               inputTensor.shape.map((value) => value.toInt()).toList(),
           'outputShape':
               outputTensor.shape.map((value) => value.toInt()).toList(),
+          'inputWidth': _inputWidth,
+          'inputHeight': _inputHeight,
         },
         debugLabel: 'run-corn-classifier-inference',
       );
       final probabilities = List<double>.from(rawScores);
-      print('[CLEAN INFERENCE] Probabilities: $probabilities');
       _printClassifierProbabilities(probabilities);
       return List<double>.unmodifiable(probabilities);
     }
 
-    final output = <List<double>>[
-      List<double>.filled(_expectedCornClasses, 0.0, growable: false),
-    ];
+    final output = List<List<double>>.generate(
+      1,
+      (_) => List<double>.filled(_expectedCornClasses, 0.0, growable: false),
+      growable: false,
+    );
 
     try {
       debugPrint(
           '[YoloDetector][Instrumentation] BEFORE interpreter.run inputShape=${inputTensor.shape} outputShape=${outputTensor.shape}');
-      interpreter.run(_buildFloatInputTensor(inputValues), output);
+      interpreter.run(
+        _buildFloatInputTensor(
+          inputValues,
+          width: _inputWidth,
+          height: _inputHeight,
+        ),
+        output,
+      );
       final probabilities = List<double>.from(output[0]);
       if (probabilities.length != _expectedCornClasses) {
         throw StateError(
           'Expected $_expectedCornClasses raw model scores, got ${probabilities.length}',
         );
       }
-      print('[CLEAN INFERENCE] Probabilities: $probabilities');
       _printClassifierProbabilities(probabilities);
       return List<double>.unmodifiable(probabilities);
     } catch (e, st) {
@@ -1271,55 +1188,16 @@ class YoloDetector {
         'got ${probabilities.length}',
       );
     }
-    print('[CLASSIFIER DEBUG] Raw Probabilities: $probabilities');
-    for (var index = 0; index < _labels.length; index++) {
-      print(
-        '[AUDIT SCORE] ${_labels[index]}: '
-        '${(probabilities[index] * 100).toStringAsFixed(2)}%',
-      );
-    }
     var maxIndex = 0;
     for (var index = 1; index < probabilities.length; index++) {
       if (probabilities[index] > probabilities[maxIndex]) maxIndex = index;
     }
     print(
-      '[CLASSIFIER DEBUG] Selected Index: $maxIndex (${_labels[maxIndex]})',
+      '[CLASSIFIER SUCCESS] Raw Probabilities: $probabilities',
     );
-  }
-
-  static List<double> _normalizeModelOutput(List<double> rawScores) {
-    if (rawScores.isEmpty) return const <double>[];
-
-    if (rawScores.any((value) => !value.isFinite)) {
-      throw StateError('Model output contains a non-finite value');
-    }
-
-    final areProbabilities =
-        rawScores.every((value) => value >= 0.0 && value <= 1.0);
-    final sum = rawScores.fold<double>(0.0, (total, value) => total + value);
-    if (areProbabilities && (sum - 1.0).abs() <= 1e-4) {
-      debugPrint(
-        '[YoloDetector] Model output is already normalized probabilities '
-        '(sum=${sum.toStringAsFixed(6)}); preserving values.',
-      );
-      return List<double>.unmodifiable(rawScores);
-    }
-
-    debugPrint(
-      '[YoloDetector] Model output is logits or unnormalized scores; '
-      'applying softmax.',
-    );
-    final maxLogit = rawScores.reduce(math.max);
-    final expScores = rawScores
-        .map((value) => math.exp(value - maxLogit))
-        .toList(growable: false);
-    final sumExp = expScores.fold<double>(0.0, (sum, value) => sum + value);
-    if (sumExp <= 0.0) {
-      throw StateError('Unable to normalize model output with softmax');
-    }
-
-    return List<double>.unmodifiable(
-      expScores.map((value) => value / sumExp),
+    print(
+      '[CLASSIFIER SUCCESS] Top Label: ${_labels[maxIndex]} '
+      '(${(probabilities[maxIndex] * 100).toStringAsFixed(2)}%)',
     );
   }
 
@@ -1332,15 +1210,25 @@ class YoloDetector {
   }
 }
 
-Map<String, Object> _decodeAndPreprocessImage(Uint8List bytes) {
+Map<String, Object> _decodeAndPreprocessImage(Map<String, Object> arguments) {
+  final bytes = arguments['bytes']! as Uint8List;
+  final width = arguments['width']! as int;
+  final height = arguments['height']! as int;
   final originalImage = img.decodeImage(bytes);
   if (originalImage == null) {
     throw StateError('Image preprocessing failed: decoded image was null');
   }
 
   final orientedImage = img.bakeOrientation(originalImage);
+  if (width != 224 || height != 224) {
+    throw ArgumentError('Classifier input must be 224x224');
+  }
+  final resizedImage = img.copyResize(orientedImage, width: 224, height: 224);
   return <String, Object>{
-    'input': YoloDetector._preprocessImage(orientedImage),
+    'input': YoloDetector._buildNchwInputBuffer(resizedImage),
+    'resizedWidth': resizedImage.width,
+    'resizedHeight': resizedImage.height,
+    'inputShape': <int>[1, 3, resizedImage.height, resizedImage.width],
   };
 }
 
@@ -1349,11 +1237,15 @@ List<double> _runFloatModelInBackground(Map<String, Object> arguments) {
   final inputValues = arguments['input']! as Float32List;
   final inputShape = arguments['inputShape']! as List<int>;
   final outputShape = arguments['outputShape']! as List<int>;
+  final inputWidth = arguments['inputWidth']! as int;
+  final inputHeight = arguments['inputHeight']! as int;
   if (inputShape.length != 4 ||
       inputShape[0] != 1 ||
-      inputShape[1] != 224 ||
-      inputShape[2] != 224 ||
-      inputShape[3] != 3) {
+      inputShape[1] != 3 ||
+      inputShape[2] != inputHeight ||
+      inputShape[3] != inputWidth ||
+      inputWidth != 224 ||
+      inputHeight != 224) {
     throw StateError(
         'Unsupported background inference input shape: $inputShape');
   }
@@ -1362,9 +1254,10 @@ List<double> _runFloatModelInBackground(Map<String, Object> arguments) {
       'Unsupported background inference output shape: $outputShape',
     );
   }
-  if (inputValues.length != 224 * 224 * 3) {
+  if (inputValues.length != 1 * 3 * inputHeight * inputWidth) {
     throw StateError(
-      'Expected 150528 preprocessed floats, got ${inputValues.length}',
+      'Expected ${1 * 3 * inputHeight * inputWidth} preprocessed floats, '
+      'got ${inputValues.length}',
     );
   }
 
@@ -1378,16 +1271,15 @@ List<double> _runFloatModelInBackground(Map<String, Object> arguments) {
       (_) => List<double>.filled(7, 0.0, growable: false),
       growable: false,
     );
-    interpreter.run(YoloDetector._buildFloatInputTensor(inputValues), output);
+    interpreter.run(
+      YoloDetector._buildFloatInputTensor(
+        inputValues,
+        width: inputWidth,
+        height: inputHeight,
+      ),
+      output,
+    );
     final probabilities = List<double>.from(output[0]);
-    print('[CLASSIFIER FIXED] Class probabilities: $probabilities');
-    debugPrint("--- TFLite Raw Output Probabilities ---");
-    for (var i = 0; i < probabilities.length; i++) {
-      debugPrint(
-        "Class $i (${YoloDetector._modelOrderedSingleModelLabels[i]}): "
-        "${(probabilities[i] * 100).toStringAsFixed(2)}%",
-      );
-    }
     return probabilities;
   } finally {
     interpreter.close();

@@ -10,6 +10,7 @@ import 'package:internet_connection_checker_plus/internet_connection_checker_plu
 import 'package:path/path.dart' as p;
 
 import '../services/detection_history_firestore_service.dart';
+import '../services/guest_session_service.dart';
 import 'offline_analysis_storage.dart';
 import 'offline_analysis_storage_model.dart';
 import '../utils/offline_storage_paths.dart';
@@ -69,6 +70,10 @@ class OfflineSyncService {
   }
 
   Future<SyncReport> _syncPendingRecords() async {
+    if (GuestSessionService.instance.isGuest) {
+      return const SyncReport(internetAvailable: false);
+    }
+
     var processStep = 0;
     try {
       final user = FirebaseAuth.instance.currentUser;
@@ -388,6 +393,7 @@ class OfflineSyncService {
   }
 
   Future<void> syncUserHistory() async {
+    if (GuestSessionService.instance.isGuest) return;
     if (_isHistorySyncing) return;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
@@ -441,6 +447,8 @@ class OfflineSyncService {
   }
 
   Future<void> fetchUserHistoryFromCloud() async {
+    if (GuestSessionService.instance.isGuest) return;
+
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
@@ -478,6 +486,8 @@ class OfflineSyncService {
   Future<void> _listenToRemoteHistoryChanges() async {
     await _historySubscription?.cancel();
     _historySubscription = null;
+    if (GuestSessionService.instance.isGuest) return;
+
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
