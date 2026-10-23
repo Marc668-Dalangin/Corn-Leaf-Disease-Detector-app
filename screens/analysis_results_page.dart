@@ -30,7 +30,6 @@ class AnalysisResultsPage extends StatelessWidget {
           MaterialPageRoute(builder: (_) => const HomePage()),
         );
       },
-      onSaveResult: () async {},
     );
   }
 }

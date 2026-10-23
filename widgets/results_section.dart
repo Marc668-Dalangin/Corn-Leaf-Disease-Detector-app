@@ -4,8 +4,10 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/detection_image_upload_service.dart';
+import '../services/analysis_result_view_model.dart';
 import '../services/guest_session_service.dart';
 import '../screens/analysis_description_page.dart';
 import '../storage/offline_analysis_storage.dart';
@@ -18,15 +20,16 @@ class ResultsSection extends StatefulWidget {
   const ResultsSection({super.key});
 
   @override
-  State<ResultsSection> createState() => _ResultsSectionState();
+  ResultsSectionState createState() => ResultsSectionState();
 }
 
-class _ResultsSectionState extends State<ResultsSection> {
+class ResultsSectionState extends State<ResultsSection> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final Set<int> _selectedResultIds = <int>{};
   bool _isSelectionMode = false;
   String? _currentUid;
   List<OfflineAnalysisRecord> _results = <OfflineAnalysisRecord>[];
+  final Set<int> _optimisticallyRemovedResultIds = <int>{};
   bool _isLoadingResults = true;
   bool _isRecoveringCloudHistory = false;
   String? _resultsLoadError;
@@ -35,6 +38,7 @@ class _ResultsSectionState extends State<ResultsSection> {
   StreamSubscription<User?>? _authSubscription;
   int _refreshGeneration = 0;
   String? _cloudSyncStartedForUid;
+  bool _isResolvingUser = true;
 
   @override
   void initState() {
@@ -45,6 +49,7 @@ class _ResultsSectionState extends State<ResultsSection> {
     });
     _storageSubscription = OfflineAnalysisStorage.instance.changes.listen((_) {
       if (!mounted) return;
+      if (_optimisticallyRemovedResultIds.isNotEmpty) return;
       _refreshResults(force: true);
     });
   }
@@ -66,34 +71,52 @@ class _ResultsSectionState extends State<ResultsSection> {
     return OfflineAnalysisStorage.instance.getByUid(uid: uid);
   }
 
+  Future<String?> _resolveUserId() async {
+    final activeUid = _auth.currentUser?.uid;
+    if (activeUid != null && activeUid.isNotEmpty) {
+      try {
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.setString('user_id', activeUid);
+      } catch (error, stackTrace) {
+        developer.log(
+          'Failed to cache active history user ID',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+      return activeUid;
+    }
+
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final cachedUid = preferences.getString('user_id');
+      return cachedUid == null || cachedUid.isEmpty ? null : cachedUid;
+    } catch (error, stackTrace) {
+      developer.log(
+        'Failed to resolve cached history user ID',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
   Future<void> _refreshResults({
     bool force = false,
     bool syncCloud = false,
   }) async {
-    if (GuestSessionService.instance.isGuest) {
-      ++_refreshGeneration;
-      if (!mounted) return;
+    final generation = ++_refreshGeneration;
+    final uid = await _resolveUserId();
+    if (!mounted || generation != _refreshGeneration) return;
+
+    if (uid == null || uid.isEmpty) {
       setState(() {
-        _currentUid = null;
-        _results = <OfflineAnalysisRecord>[];
+        _isResolvingUser = false;
         _isLoadingResults = false;
-        _isRecoveringCloudHistory = false;
-        _resultsLoadError = null;
-        _cloudHistoryError = null;
       });
       return;
     }
 
-    final user = _auth.currentUser;
-    final uid = user?.uid;
-
-    // Auth can briefly expose no current user while its session is restoring.
-    // Keep the last local snapshot until a valid user is available again.
-    if (uid == null || uid.isEmpty) {
-      return;
-    }
-
-    final generation = ++_refreshGeneration;
     if (!force &&
         _currentUid == uid &&
         !_isLoadingResults &&
@@ -112,6 +135,7 @@ class _ResultsSectionState extends State<ResultsSection> {
         _isRecoveringCloudHistory = false;
       }
       _currentUid = uid;
+      _isResolvingUser = false;
       _isLoadingResults = shouldShowLoading;
     });
 
@@ -123,11 +147,16 @@ class _ResultsSectionState extends State<ResultsSection> {
       };
       setState(() {
         _currentUid = uid;
-        _results = uniqueResults.values.toList(growable: false);
+        _results = uniqueResults.values
+            .where((result) =>
+                !_optimisticallyRemovedResultIds.contains(result.id))
+            .toList(growable: false);
         _isLoadingResults = false;
         _resultsLoadError = null;
       });
-      if (syncCloud && _cloudSyncStartedForUid != uid) {
+      if (syncCloud &&
+          !GuestSessionService.instance.isGuest &&
+          _cloudSyncStartedForUid != uid) {
         _cloudSyncStartedForUid = uid;
         if (uniqueResults.isEmpty) {
           setState(() => _isRecoveringCloudHistory = true);
@@ -136,17 +165,78 @@ class _ResultsSectionState extends State<ResultsSection> {
       }
     } catch (error) {
       if (!mounted || generation != _refreshGeneration) return;
-      developer.log('Failed to refresh recent results', error: error);
+      developer.log(
+        '[HISTORY ERROR] Local history read failed; retrying cloud sync',
+        error: error,
+      );
+      try {
+        await OfflineSyncService.instance.syncUserHistory();
+        final localResults = await _loadLocalResultsForUser(uid);
+        if (!mounted || generation != _refreshGeneration) return;
+        setState(() {
+          _currentUid = uid;
+          _results = localResults;
+          _isLoadingResults = false;
+          _isResolvingUser = false;
+          _resultsLoadError = null;
+        });
+        return;
+      } catch (syncError, stackTrace) {
+        developer.log(
+          '[HISTORY ERROR] Cloud fetch failed: $syncError',
+          error: syncError,
+          stackTrace: stackTrace,
+        );
+      }
+      if (!mounted || generation != _refreshGeneration) return;
       setState(() {
         _currentUid = uid;
         _isLoadingResults = false;
-        _resultsLoadError = 'Could not load saved history.';
+        _isResolvingUser = false;
+        _resultsLoadError = null;
       });
     }
   }
 
+  Future<void> refreshHistory() async {
+    if (mounted) {
+      setState(() {
+        _resultsLoadError = null;
+        _cloudHistoryError = null;
+        _isLoadingResults = true;
+      });
+    }
+
+    await _refreshResults(force: true);
+    if (!mounted) return;
+
+    final uid = _currentUid;
+    if (uid == null || GuestSessionService.instance.isGuest) return;
+
+    try {
+      await OfflineSyncService.instance.syncPendingRecords();
+    } catch (error, stackTrace) {
+      developer.log(
+        'History refresh pending-record sync failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+    try {
+      await OfflineSyncService.instance.syncUserHistory();
+    } catch (error, stackTrace) {
+      developer.log(
+        '[HISTORY ERROR] Cloud fetch failed: $error',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    } finally {
+      await _refreshResults(force: true);
+      OfflineAnalysisStorage.instance.notifyChanged();
+    }
+  }
+
   Future<void> _syncCloudHistoryInBackground(String uid) async {
-    var historyVerified = false;
     try {
       await OfflineSyncService.instance.syncPendingRecords();
     } catch (error, stackTrace) {
@@ -157,7 +247,7 @@ class _ResultsSectionState extends State<ResultsSection> {
       );
     }
     try {
-      historyVerified = await OfflineSyncService.instance.syncUserHistory();
+      await OfflineSyncService.instance.syncUserHistory();
     } catch (error, stackTrace) {
       developer.log(
         'Background history recovery failed',
@@ -170,9 +260,7 @@ class _ResultsSectionState extends State<ResultsSection> {
         if (mounted && FirebaseAuth.instance.currentUser?.uid == uid) {
           setState(() {
             _isRecoveringCloudHistory = false;
-            _cloudHistoryError = historyVerified
-                ? null
-                : 'Could not verify cloud history. Pull to refresh.';
+            _cloudHistoryError = null;
           });
         }
       }
@@ -200,6 +288,37 @@ class _ResultsSectionState extends State<ResultsSection> {
 
   Future<void> _moveLocalResultsToTrash(List<int> ids) async {
     if (ids.isEmpty) return;
+
+    if (ids.length == 1) {
+      final id = ids.single;
+      _optimisticallyRemovedResultIds.add(id);
+      ++_refreshGeneration;
+      setState(() {
+        _results =
+            _results.where((result) => result.id != id).toList(growable: false);
+        _selectedResultIds.remove(id);
+      });
+
+      try {
+        await OfflineSyncService.instance.moveRecordsToTrash(ids);
+        if (!mounted) return;
+        setState(() => _optimisticallyRemovedResultIds.remove(id));
+        ++_refreshGeneration;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Result moved to Trash')),
+        );
+      } catch (error) {
+        if (!mounted) return;
+        setState(() => _optimisticallyRemovedResultIds.remove(id));
+        ++_refreshGeneration;
+        await _refreshResults(force: true);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Failed to move result to Trash: $error'),
+        ));
+      }
+      return;
+    }
 
     try {
       await runWithBulkLoadingDialog<void>(
@@ -271,7 +390,9 @@ class _ResultsSectionState extends State<ResultsSection> {
     final colorScheme = Theme.of(context).colorScheme;
     final localResults = _results;
 
-    if ((_isLoadingResults || _isRecoveringCloudHistory) &&
+    if ((_isLoadingResults ||
+            _isRecoveringCloudHistory ||
+            _optimisticallyRemovedResultIds.isNotEmpty) &&
         localResults.isEmpty) {
       return const Column(
         children: [
@@ -434,6 +555,8 @@ class _ResultsSectionState extends State<ResultsSection> {
     ColorScheme colorScheme,
   ) {
     final diseaseName = item.diseaseName;
+    final displayDiseaseName =
+        AnalysisResultViewModel.formatDiseaseName(diseaseName);
     final formattedDate = _formatDateTime(
       DateTime.fromMillisecondsSinceEpoch(item.createdAtMs),
     );
@@ -469,10 +592,11 @@ class _ResultsSectionState extends State<ResultsSection> {
                   localImagePath: item.localImagePath,
                   imageUrl: item.imageUrl,
                   imageBase64: item.imageBase64,
+                  scanDate: DateTime.fromMillisecondsSinceEpoch(
+                    item.createdAtMs,
+                  ),
                   syncStatus: item.syncStatus,
                   primaryConfidence: item.confidence,
-                  secondaryLabel: item.secondaryLabel,
-                  secondaryConfidence: item.secondaryConfidence,
                 ),
               ),
             );
@@ -499,7 +623,7 @@ class _ResultsSectionState extends State<ResultsSection> {
                   ),
                 ),
           title: Text(
-            '$diseaseName — ${(item.confidence * 100).round()}%',
+            '$displayDiseaseName — ${(item.confidence * 100).round()}%',
             style: TextStyle(
               fontWeight: FontWeight.w600,
               fontSize: 15,
@@ -619,6 +743,12 @@ class _ResultsSectionState extends State<ResultsSection> {
   Widget build(BuildContext context) {
     final uid = _auth.currentUser?.uid ?? _currentUid;
     if (uid == null) {
+      if (_isResolvingUser || _isLoadingResults) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 28),
+          child: Center(child: CircularProgressIndicator()),
+        );
+      }
       return const SizedBox.shrink();
     }
 

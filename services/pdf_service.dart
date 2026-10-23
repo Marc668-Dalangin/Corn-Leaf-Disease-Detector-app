@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
@@ -6,69 +6,46 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:prototype/data/disease_data.dart';
+import 'package:prototype/services/analysis_result_view_model.dart';
 
 class PDFService {
+  static const int _maxImageBytes = 12 * 1024 * 1024;
+
   static Future<String?> generateAndSavePDF({
     required String diseaseName,
-    required String diseaseDescription,
+    String? diseaseDescription,
     String? imagePath,
+    String? imageUrl,
+    String? imageBase64,
+    double? confidence,
+    DateTime? scanDate,
     bool isShortFormat = false,
   }) async {
     try {
       final pdf = pw.Document();
 
       final now = DateTime.now();
-      final dateFormat = DateFormat('MMMM dd, yyyy - HH:mm');
-      final formattedDate = dateFormat.format(now);
-
-      pw.ImageProvider? imageProvider;
-      if (imagePath != null && File(imagePath).existsSync()) {
-        try {
-          final imageBytes = await File(imagePath).readAsBytes();
-          imageProvider = pw.MemoryImage(imageBytes);
-        } catch (e) {
-          debugPrint('Error loading image: $e');
-        }
-      }
-
-      final pageFormat =
-          isShortFormat ? PdfPageFormat.letter : _getLongBondPageFormat();
-      final margins = isShortFormat ? 25.0 : 25.0;
-
-      pdf.addPage(
-        isShortFormat
-            ? pw.Page(
-                pageFormat: pageFormat,
-                margin: pw.EdgeInsets.all(margins),
-                build: (pw.Context context) {
-                  return pw.Container(
-                    width: double.infinity,
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: _buildReportContent(
-                        imageProvider: imageProvider,
-                        diseaseDescription: diseaseDescription,
-                        isShortFormat: isShortFormat,
-                        formattedDate: formattedDate,
-                      ),
-                    ),
-                  );
-                },
-              )
-            : pw.MultiPage(
-                pageFormat: pageFormat,
-                margin: pw.EdgeInsets.all(margins),
-                maxPages: 500,
-                build: (pw.Context context) {
-                  return _buildReportContent(
-                    imageProvider: imageProvider,
-                    diseaseDescription: diseaseDescription,
-                    isShortFormat: isShortFormat,
-                    formattedDate: formattedDate,
-                  );
-                },
-              ),
+      final imageProvider = await _loadImage(
+        imagePath: imagePath,
+        imageUrl: imageUrl,
+        imageBase64: imageBase64,
       );
+      final reportId = 'CR-${now.millisecondsSinceEpoch}';
+      final content =
+          DiseaseData.forName(diseaseName).contentFor(DiseaseLanguage.english);
+
+      pdf.addPage(_buildReportPage(
+        imageProvider: imageProvider,
+        diseaseName: diseaseName,
+        symptoms: content.symptoms,
+        conditions: content.conditions,
+        management: content.management,
+        confidence: confidence,
+        generatedAt: now,
+        scanDate: scanDate ?? now,
+        reportId: reportId,
+      ));
 
       final output = await _getDownloadPath();
 
@@ -78,8 +55,11 @@ class PDFService {
       }
 
       final formatLabel = isShortFormat ? 'Short' : 'Full';
-      final sanitizedDiseaseName =
-          diseaseName.replaceAll(' ', '_').replaceAll(RegExp(r'[^\w-]'), '');
+      final displayDiseaseName =
+          AnalysisResultViewModel.formatDiseaseName(diseaseName);
+      final sanitizedDiseaseName = displayDiseaseName
+          .replaceAll(' ', '_')
+          .replaceAll(RegExp(r'[^\w-]'), '');
       final fileName =
           '${sanitizedDiseaseName}_${formatLabel}_${now.millisecondsSinceEpoch}.pdf';
       final file = File('$output/$fileName');
@@ -94,65 +74,37 @@ class PDFService {
 
   static Future<void> printPDF({
     required String diseaseName,
-    required String diseaseDescription,
+    String? diseaseDescription,
     String? imagePath,
+    String? imageUrl,
+    String? imageBase64,
+    double? confidence,
+    DateTime? scanDate,
     bool isShortFormat = false,
   }) async {
     try {
       final pdf = pw.Document();
 
       final now = DateTime.now();
-      final dateFormat = DateFormat('MMMM dd, yyyy - HH:mm');
-      final formattedDate = dateFormat.format(now);
-
-      pw.ImageProvider? imageProvider;
-      if (imagePath != null && File(imagePath).existsSync()) {
-        try {
-          final imageBytes = await File(imagePath).readAsBytes();
-          imageProvider = pw.MemoryImage(imageBytes);
-        } catch (e) {
-          debugPrint('Error loading image: $e');
-        }
-      }
-
-      final pageFormat =
-          isShortFormat ? PdfPageFormat.letter : _getLongBondPageFormat();
-      final margins = isShortFormat ? 25.0 : 25.0;
-
-      pdf.addPage(
-        isShortFormat
-            ? pw.Page(
-                pageFormat: pageFormat,
-                margin: pw.EdgeInsets.all(margins),
-                build: (pw.Context context) {
-                  return pw.Container(
-                    width: double.infinity,
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: _buildReportContent(
-                        imageProvider: imageProvider,
-                        diseaseDescription: diseaseDescription,
-                        isShortFormat: isShortFormat,
-                        formattedDate: formattedDate,
-                      ),
-                    ),
-                  );
-                },
-              )
-            : pw.MultiPage(
-                pageFormat: pageFormat,
-                margin: pw.EdgeInsets.all(margins),
-                maxPages: 500,
-                build: (pw.Context context) {
-                  return _buildReportContent(
-                    imageProvider: imageProvider,
-                    diseaseDescription: diseaseDescription,
-                    isShortFormat: isShortFormat,
-                    formattedDate: formattedDate,
-                  );
-                },
-              ),
+      final imageProvider = await _loadImage(
+        imagePath: imagePath,
+        imageUrl: imageUrl,
+        imageBase64: imageBase64,
       );
+      final content =
+          DiseaseData.forName(diseaseName).contentFor(DiseaseLanguage.english);
+
+      pdf.addPage(_buildReportPage(
+        imageProvider: imageProvider,
+        diseaseName: diseaseName,
+        symptoms: content.symptoms,
+        conditions: content.conditions,
+        management: content.management,
+        confidence: confidence,
+        generatedAt: now,
+        scanDate: scanDate ?? now,
+        reportId: 'CR-${now.millisecondsSinceEpoch}',
+      ));
 
       await Printing.layoutPdf(
         onLayout: (PdfPageFormat format) async => pdf.save(),
@@ -162,187 +114,293 @@ class PDFService {
     }
   }
 
-  static String _cleanDescription(String description, bool isShortFormat) {
-    String cleaned = description.replaceAll('\r\n', '\n').trim();
-    cleaned = cleaned
-        .split('\n')
-        .map(_splitLongTokens)
-        .join('\n')
-        .replaceAll(RegExp(r'\n{3,}'), '\n\n');
-
-    if (isShortFormat) {
-      cleaned = cleaned.replaceAll('\n\n', '\n');
-      if (cleaned.length > 1000) {
-        cleaned = '${cleaned.substring(0, 1000)}...';
-      }
-    }
-
-    // Safety cap to avoid pathological content causing PDF pagination failures.
-    if (cleaned.length > 30000) {
-      cleaned =
-          '${cleaned.substring(0, 30000)}\n\n[Description trimmed for PDF stability]';
-    }
-
-    return cleaned;
-  }
-
-  static String _splitLongTokens(String line) {
-    final tokens = line.split(' ');
-    final normalized = tokens.map((token) {
-      if (token.length <= 45) return token;
-      final buffer = StringBuffer();
-      for (int i = 0; i < token.length; i += 45) {
-        final end = math.min(i + 45, token.length);
-        if (i > 0) buffer.write(' ');
-        buffer.write(token.substring(i, end));
-      }
-      return buffer.toString();
-    }).toList();
-
-    return normalized.join(' ');
-  }
-
-  static List<pw.Widget> _buildDescriptionWidgets(
-    String description, {
-    required bool isShortFormat,
-  }) {
-    final style = pw.TextStyle(
-      fontSize: isShortFormat ? 9 : 11,
-      height: 1.4,
-      color: PdfColors.grey800,
-    );
-
-    final paragraphs = description
-        .split(RegExp(r'\n\s*\n'))
-        .map((p) => p.trim())
-        .where((p) => p.isNotEmpty)
-        .toList();
-
-    final widgets = <pw.Widget>[];
-    for (final paragraph in paragraphs) {
-      final chunks = _chunkText(paragraph, 700);
-      for (final chunk in chunks) {
-        widgets.add(
-          pw.Text(
-            chunk,
-            style: style,
-            textAlign: pw.TextAlign.justify,
-          ),
-        );
-      }
-      widgets.add(pw.SizedBox(height: 6));
-    }
-
-    if (widgets.isEmpty) {
-      widgets.add(
-        pw.Text(
-          'No description available.',
-          style: style,
-        ),
-      );
-    }
-
-    return widgets;
-  }
-
-  static List<String> _chunkText(String input, int maxLen) {
-    if (input.length <= maxLen) {
-      return <String>[input];
-    }
-
-    final chunks = <String>[];
-    int start = 0;
-    while (start < input.length) {
-      int end = math.min(start + maxLen, input.length);
-      if (end < input.length) {
-        final splitAt = input.lastIndexOf(' ', end);
-        if (splitAt > start + 50) {
-          end = splitAt;
+  static Future<pw.ImageProvider?> _loadImage({
+    String? imagePath,
+    String? imageUrl,
+    String? imageBase64,
+  }) async {
+    if (imagePath != null) {
+      try {
+        final file = File(imagePath);
+        if (await file.exists()) {
+          final provider = _imageFromBytes(await file.readAsBytes());
+          if (provider != null) return provider;
         }
-      }
-      chunks.add(input.substring(start, end).trim());
-      start = end;
-      while (start < input.length && input[start] == ' ') {
-        start++;
+      } catch (error) {
+        debugPrint('Unable to load local report image: $error');
       }
     }
-    return chunks.where((c) => c.isNotEmpty).toList();
+
+    if (imageUrl != null && imageUrl.trim().isNotEmpty) {
+      final client = HttpClient();
+      try {
+        final request = await client
+            .getUrl(Uri.parse(imageUrl))
+            .timeout(const Duration(seconds: 8));
+        final response = await request.close().timeout(
+              const Duration(seconds: 8),
+            );
+        if (response.statusCode == HttpStatus.ok) {
+          if (response.contentLength > _maxImageBytes) return null;
+          final bytes = <int>[];
+          await for (final chunk in response.timeout(
+            const Duration(seconds: 8),
+          )) {
+            if (bytes.length + chunk.length > _maxImageBytes) return null;
+            bytes.addAll(chunk);
+          }
+          final provider = _imageFromBytes(bytes);
+          if (provider != null) return provider;
+        }
+      } catch (error) {
+        debugPrint('Unable to load network report image: $error');
+      } finally {
+        client.close(force: true);
+      }
+    }
+
+    if (imageBase64 != null && imageBase64.trim().isNotEmpty) {
+      try {
+        final encoded = imageBase64.contains(',')
+            ? imageBase64.substring(imageBase64.indexOf(',') + 1)
+            : imageBase64;
+        if (encoded.length > (_maxImageBytes * 4 ~/ 3) + 4) return null;
+        final bytes = base64Decode(encoded);
+        final provider = _imageFromBytes(bytes);
+        if (provider != null) return provider;
+      } catch (error) {
+        debugPrint('Unable to decode report image data: $error');
+      }
+    }
+    return null;
   }
 
-  static List<pw.Widget> _buildReportContent({
+  static pw.ImageProvider? _imageFromBytes(List<int> bytes) {
+    if (bytes.isEmpty || bytes.length > _maxImageBytes) return null;
+    try {
+      return pw.MemoryImage(Uint8List.fromList(bytes));
+    } catch (error) {
+      debugPrint('Invalid report image bytes: $error');
+      return null;
+    }
+  }
+
+  static pw.MultiPage _buildReportPage({
     required pw.ImageProvider? imageProvider,
-    required String diseaseDescription,
-    required bool isShortFormat,
-    required String formattedDate,
+    required String diseaseName,
+    required List<String> symptoms,
+    required List<String> conditions,
+    required List<String> management,
+    required double? confidence,
+    required DateTime generatedAt,
+    required DateTime scanDate,
+    required String reportId,
   }) {
-    return [
-      pw.Container(
+    final dateFormat = DateFormat('MMM d, yyyy');
+    final timestampFormat = DateFormat('MMM d, yyyy  HH:mm');
+    final confidenceText = confidence == null
+        ? 'Not available'
+        : '${(confidence.clamp(0.0, 1.0) * 100).round()}%';
+
+    return pw.MultiPage(
+      pageTheme: pw.PageTheme(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(36),
+      ),
+      maxPages: 2,
+      header: (context) => pw.Container(
         width: double.infinity,
-        padding: pw.EdgeInsets.all(10),
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.green700, width: 2),
-          borderRadius: pw.BorderRadius.circular(5),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
+        padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: const pw.BoxDecoration(color: PdfColors.green800),
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.center,
           children: [
-            pw.Text(
-              'Disease Detection Report',
-              style: pw.TextStyle(
-                fontSize: isShortFormat ? 14 : 18,
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.green700,
+            pw.Expanded(
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'Corn Leaf Health Diagnostic Report',
+                    style: pw.TextStyle(
+                      fontSize: 15,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.white,
+                    ),
+                  ),
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                    'Generated ${timestampFormat.format(generatedAt)}',
+                    style: const pw.TextStyle(
+                      fontSize: 8,
+                      color: PdfColors.white,
+                    ),
+                  ),
+                ],
               ),
             ),
-            pw.SizedBox(height: 5),
             pw.Text(
-              'Generated: $formattedDate',
-              style: pw.TextStyle(
-                fontSize: isShortFormat ? 9 : 11,
-                color: PdfColors.grey700,
-              ),
+              reportId,
+              style: const pw.TextStyle(fontSize: 8, color: PdfColors.white),
             ),
           ],
         ),
       ),
-      pw.SizedBox(height: isShortFormat ? 10 : 15),
-      if (imageProvider != null) ...[
-        pw.Text(
-          'Disease Image:',
-          style: pw.TextStyle(
-            fontSize: isShortFormat ? 11 : 13,
-            fontWeight: pw.FontWeight.bold,
-            color: PdfColors.black,
-          ),
+      footer: (context) => pw.Container(
+        padding: const pw.EdgeInsets.only(top: 8),
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(top: pw.BorderSide(color: PdfColors.grey400)),
         ),
-        pw.SizedBox(height: 8),
-        pw.SizedBox(
-          height: isShortFormat ? 120 : 170,
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(
+              'Automated AI Analysis Guide',
+              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+            ),
+            pw.Text(
+              'Page ${context.pageNumber} of ${context.pagesCount}',
+              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+            ),
+          ],
+        ),
+      ),
+      build: (context) => [
+        pw.Container(
           width: double.infinity,
-          child: pw.FittedBox(
-            fit: pw.BoxFit.contain,
-            child: pw.Image(imageProvider),
+          padding: const pw.EdgeInsets.all(12),
+          decoration: pw.BoxDecoration(
+            color: PdfColors.green50,
+            border: pw.Border.all(color: PdfColors.green200),
+            borderRadius: pw.BorderRadius.circular(4),
+          ),
+          child: pw.Row(
+            children: [
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      AnalysisResultViewModel.formatDiseaseName(diseaseName),
+                      style: pw.TextStyle(
+                        fontSize: 16,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.green900,
+                      ),
+                    ),
+                    pw.SizedBox(height: 5),
+                    pw.Text(
+                      'Scan date: ${dateFormat.format(scanDate)}',
+                      style: const pw.TextStyle(
+                        fontSize: 9,
+                        color: PdfColors.grey800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              pw.Container(
+                padding:
+                    const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: const pw.BoxDecoration(
+                  color: PdfColors.white,
+                  borderRadius: pw.BorderRadius.all(pw.Radius.circular(4)),
+                ),
+                child: pw.Text(
+                  confidenceText,
+                  style: pw.TextStyle(
+                    fontSize: 12,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.green800,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        pw.SizedBox(height: isShortFormat ? 8 : 12),
-        pw.Divider(color: PdfColors.grey300),
-        pw.SizedBox(height: isShortFormat ? 8 : 12),
-      ],
-      pw.Text(
-        'Disease Description:',
-        style: pw.TextStyle(
-          fontSize: isShortFormat ? 11 : 13,
-          fontWeight: pw.FontWeight.bold,
-          color: PdfColors.black,
+        pw.SizedBox(height: 14),
+        pw.Container(
+          height: 180,
+          width: 180,
+          alignment: pw.Alignment.center,
+          decoration: pw.BoxDecoration(
+            color: PdfColors.grey100,
+            border: pw.Border.all(color: PdfColors.grey300),
+            borderRadius: pw.BorderRadius.circular(4),
+          ),
+          child: imageProvider == null
+              ? pw.Text(
+                  'Scan image unavailable',
+                  textAlign: pw.TextAlign.center,
+                  style: const pw.TextStyle(
+                    fontSize: 9,
+                    color: PdfColors.grey600,
+                  ),
+                )
+              : pw.Padding(
+                  padding: const pw.EdgeInsets.all(6),
+                  child: pw.FittedBox(
+                    fit: pw.BoxFit.contain,
+                    child: pw.Image(imageProvider),
+                  ),
+                ),
         ),
-      ),
-      pw.SizedBox(height: 8),
-      ..._buildDescriptionWidgets(
-        _cleanDescription(diseaseDescription, isShortFormat),
-        isShortFormat: isShortFormat,
-      ),
-    ];
+        pw.SizedBox(height: 16),
+        _sectionHeading('Identified Symptoms'),
+        ..._listItems(symptoms),
+        pw.SizedBox(height: 12),
+        _sectionHeading('Conditions for Disease Development'),
+        ..._listItems(conditions),
+        pw.SizedBox(height: 12),
+        _sectionHeading('Management & Control Recommendations'),
+        ..._listItems(management),
+      ],
+    );
   }
+
+  static pw.Widget _sectionHeading(String text) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 6),
+        child: pw.Text(
+          text,
+          style: pw.TextStyle(
+            fontSize: 12,
+            fontWeight: pw.FontWeight.bold,
+            color: PdfColors.green900,
+          ),
+        ),
+      );
+
+  static List<pw.Widget> _listItems(List<String> items) => items
+      .map(
+        (item) => pw.Padding(
+          padding: const pw.EdgeInsets.only(left: 8, bottom: 5),
+          child: pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Container(
+                width: 4,
+                height: 4,
+                margin: const pw.EdgeInsets.only(top: 5, right: 7),
+                decoration: const pw.BoxDecoration(
+                  color: PdfColors.green700,
+                  shape: pw.BoxShape.circle,
+                ),
+              ),
+              pw.Expanded(
+                child: pw.Text(
+                  item,
+                  textAlign: pw.TextAlign.left,
+                  style: const pw.TextStyle(
+                    fontSize: 9,
+                    height: 1.35,
+                    color: PdfColors.grey800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      )
+      .toList(growable: false);
 
   static Future<String> _getDownloadPath() async {
     try {
@@ -365,9 +423,5 @@ class PDFService {
     } catch (e) {
       return (await getApplicationDocumentsDirectory()).path;
     }
-  }
-
-  static PdfPageFormat _getLongBondPageFormat() {
-    return const PdfPageFormat(215.9, 330.2);
   }
 }

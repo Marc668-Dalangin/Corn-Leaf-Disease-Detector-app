@@ -50,31 +50,24 @@ class Classifier {
     return {
       'label': result.status,
       'score': result.confidence,
-      'scores': [
-        result.confidence,
-        (1.0 - result.confidence).clamp(0.0, 1.0)
-      ],
+      'message': result.message,
+      'blurScore': result.blurScore,
+      'hasLowConfidenceNotice': result.hasLowConfidenceNotice,
+      'isBlurRejected': result.status == YoloDetector.blurRejectedStatus,
       'detail': {
         'topLabel': result.topLabel,
         'topLabelConfidence': result.topLabelConfidence,
       },
-      'isNonCornLeaf':
-          result.primaryResult?.index == YoloDetector.nonCornLeafClassIndex ||
+      'isNonCornLeaf': result.primaryResult?.index ==
+              YoloDetector.nonCornLeafClassIndex ||
           result.topLabel.replaceAll('-', '_').toLowerCase() ==
               'non_corn_leaf' ||
-          result.status.replaceAll('-', '_').toLowerCase() ==
-              'not_corn_leaf',
+          result.status.replaceAll('-', '_').toLowerCase() == 'not_corn_leaf',
       'primaryResult': result.primaryResult == null
           ? null
           : {
               'label': result.primaryResult!.label,
               'confidence': result.primaryResult!.confidence,
-            },
-      'secondaryResult': result.secondaryResult == null
-          ? null
-          : {
-              'label': result.secondaryResult!.label,
-              'confidence': result.secondaryResult!.confidence,
             },
     };
   }

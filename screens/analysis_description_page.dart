@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:prototype/data/disease_data.dart';
 
 import 'pdf_viewer_page.dart';
+import '../services/analysis_result_view_model.dart';
 import '../services/pdf_service.dart';
 import '../widgets/app_loading_overlay.dart';
 import '../widgets/disease_details_table.dart';
@@ -14,24 +16,22 @@ class AnalysisDescriptionPage extends StatefulWidget {
   /// Uploaded image URL for online results.
   final String? imageUrl;
   final String? imageBase64;
+  final DateTime? scanDate;
 
   /// Local image path for offline results.
   final String? localImagePath;
   final String syncStatus;
   final double? primaryConfidence;
-  final String? secondaryLabel;
-  final double? secondaryConfidence;
 
   const AnalysisDescriptionPage({
     super.key,
     required this.diseaseName,
     this.imageUrl,
     this.imageBase64,
+    this.scanDate,
     this.localImagePath,
     this.syncStatus = 'synced',
     this.primaryConfidence,
-    this.secondaryLabel,
-    this.secondaryConfidence,
   });
 
   @override
@@ -60,7 +60,7 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
           ),
           centerTitle: true,
           title: Text(
-            widget.diseaseName,
+            AnalysisResultViewModel.formatDiseaseName(widget.diseaseName),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -87,9 +87,7 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (widget.primaryConfidence != null ||
-                  (widget.secondaryLabel != null &&
-                      widget.secondaryConfidence != null)) ...[
+              if (widget.primaryConfidence != null) ...[
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -98,26 +96,14 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
                       children: [
                         if (widget.primaryConfidence != null)
                           Text(
-                            'Primary: ${widget.diseaseName} — '
+                            'Primary: '
+                            '${AnalysisResultViewModel.formatDiseaseName(widget.diseaseName)} — '
                             '${(widget.primaryConfidence! * 100).round()}%',
                             style: TextStyle(
                               color: colorScheme.onSurface,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                        if (widget.secondaryLabel != null &&
-                            widget.secondaryConfidence != null) ...[
-                          if (widget.primaryConfidence != null)
-                            const SizedBox(height: 8),
-                          Text(
-                            'Secondary: '
-                            '${_displayPredictionLabel(widget.secondaryLabel!)} — '
-                            '${(widget.secondaryConfidence! * 100).round()}%',
-                            style: TextStyle(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -166,17 +152,6 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
     );
   }
 
-  String _displayPredictionLabel(String label) {
-    return label
-        .replaceAll('_', ' ')
-        .replaceAll('-', ' ')
-        .split(RegExp(r'\s+'))
-        .map((word) => word.isEmpty
-            ? word
-            : '${word[0].toUpperCase()}${word.substring(1)}')
-        .join(' ');
-  }
-
   String _normalizeDiseaseName(String name) {
     // Normalize by lowercasing, replacing separators with spaces,
     // removing punctuation, and collapsing whitespace.
@@ -189,6 +164,10 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
 
   String _getDiseaseDescription(String name) {
     final normalized = _normalizeDiseaseName(name);
+
+    if (normalized.contains('leaf blight')) {
+      return DiseaseData.formattedDescription(name);
+    }
 
     if (normalized.contains('gray leaf spot') ||
         normalized.contains('corn gray leaf spot') ||
@@ -238,13 +217,6 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
     References:
     https://www.pioneer.com/home/site/ca/agronomy/crop-management/corn-insect-disease/common-rust-of-corn/
     The CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
-    }
-
-    if (normalized.contains('leaf blight') ||
-        normalized.contains('corn leaf blight') ||
-        normalized.contains('corn leaf blight') ||
-        normalized.contains('leaf blight')) {
-      return '''Corn Leaf Blight:\n\nCharacteristic Symptoms:\n- Small, round to oval yellow spots first appear on the leaves.\n- As the disease progresses, the spots become brown to dark brown and are often surrounded by a yellow halo.\n- Numerous spots may develop in narrow bands across the leaf blade, following the leaf veins.\n- Brown to black lesions may also develop on the leaf midrib, leaf sheath, and stalk.\n- Severe infections can reduce the green leaf area, affecting photosynthesis and plant vigor.\n\nConditions for Disease Development:\n- Warm temperatures ranging from 23°C to 30°C favor disease development.\n- Frequent rainfall, prolonged leaf wetness, and high humidity promote infection.\n- The pathogen survives in infected corn residues left in the field.\n- Spores are spread by splashing rain or irrigation water.\n- Fields with poor drainage or standing water are more susceptible to disease development.\n\nManagement and Control:\n- Plant resistant or tolerant corn varieties when available.\n- Rotate corn with non-host crops to reduce disease inoculum in the field.\n- Remove or properly manage infected crop residues after harvest.\n- Improve field drainage to minimize prolonged soil moisture and standing water.\n- Monitor fields regularly during the rainy season.\n- Apply recommended fungicides when disease pressure is high and according to local agricultural recommendations.\n\nReferences:\nThe CIMMYT Maize Program. (2003). Maize Diseases: A Guide for Field Identification (4th ed.). Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).\nWise, K., & Mueller, D. (2011). Physoderma Brown Spot of Corn. Purdue Extension, BP-98-W.\nRobertson, A. E. (2023). Physoderma Brown Spot and Stalk Rot of Corn. Iowa State University Extension and Outreach.\nCagayan Valley Research Center, Department of Agriculture. (2018). Corn Production Technology Guide. Philippines.''';
     }
 
     if (normalized.contains('brown spot') ||
@@ -311,6 +283,10 @@ class _AnalysisDescriptionPageState extends State<AnalysisDescriptionPage> {
         diseaseName: widget.diseaseName,
         diseaseDescription: description,
         imagePath: widget.localImagePath,
+        imageUrl: widget.imageUrl,
+        imageBase64: widget.imageBase64,
+        confidence: widget.primaryConfidence,
+        scanDate: widget.scanDate,
         isShortFormat: isShortFormat,
       );
 

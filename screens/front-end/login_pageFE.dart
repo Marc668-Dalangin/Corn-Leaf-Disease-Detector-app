@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../widgets/app_loading_overlay.dart';
+import '../front_consent_screen.dart';
 
 class LoginPageFE extends StatefulWidget {
   final TextEditingController emailController;
@@ -55,7 +56,20 @@ class _LoginPageFEState extends State<LoginPageFE> {
           centerTitle: true,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () {
+              if (!mounted) return;
+
+              final navigator = Navigator.of(context);
+              if (navigator.canPop()) {
+                navigator.pop();
+              } else {
+                navigator.pushReplacement(
+                  MaterialPageRoute(
+                    builder: (_) => const FrontConsentScreen(),
+                  ),
+                );
+              }
+            },
           ),
           title: const Text(
             "",
@@ -85,10 +99,11 @@ class _LoginPageFEState extends State<LoginPageFE> {
                         color: const Color(0xFF1E9B31).withOpacity(0.15),
                         borderRadius: BorderRadius.circular(24),
                       ),
-                      child: Icon(
-                        Icons.eco,
-                        color: const Color(0xFF1E9B31),
-                        size: 86 * uiScale,
+                      child: Image.asset(
+                        'assets/logo/corn_leaf_logo.png',
+                        width: 90 * uiScale,
+                        height: 90 * uiScale,
+                        fit: BoxFit.contain,
                       ),
                     ),
                     SizedBox(height: 25 * uiScale),

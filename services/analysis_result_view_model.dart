@@ -8,30 +8,33 @@ class AnalysisResultViewModel {
     'corn_common_rust',
     'corn_downey_mildew',
     'corn_gray_leaf_spot',
+    'northern_corn_leaf_blight',
     'corn_leaf_blight',
   };
 
-  static String resolveDisplayName(ImageAnalysisResult result) {
-    final statusDisplay = _displayNameFromCandidate(result.status);
-    final topLabelDisplay = _displayNameFromCandidate(result.topLabel);
-
-    if (result.isCornLeaf) {
-      if (statusDisplay != null) {
-        return statusDisplay;
-      }
-      if (topLabelDisplay != null) {
-        return topLabelDisplay;
-      }
-      return 'Healthy Corn Leaf';
+  static String formatDiseaseName(String rawLabel) {
+    final normalized = rawLabel
+        .toLowerCase()
+        .replaceAll('-', ' ')
+        .replaceAll('_', ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (normalized == 'corn leaf blight' ||
+        normalized == 'northern corn leaf blight') {
+      return 'Northern Corn Leaf Blight';
     }
+    return rawLabel;
+  }
 
+  static String resolveDisplayName(ImageAnalysisResult result) {
+    final topLabelDisplay = _displayNameFromCandidate(result.topLabel);
+    if (topLabelDisplay != null) return topLabelDisplay;
+
+    final statusDisplay = _displayNameFromCandidate(result.status);
     if (statusDisplay != null) {
       return statusDisplay;
     }
-    if (result.status != 'Not Corn Leaf') {
-      return result.status;
-    }
-    return 'Not Corn Leaf';
+    return result.status.isNotEmpty ? result.status : 'Unknown Result';
   }
 
   static String? _displayNameFromCandidate(String? value) {
@@ -47,13 +50,14 @@ class AnalysisResultViewModel {
       return 'Not Corn Leaf';
     }
 
-    return YoloDetector.singleModelLabelToDisplayName(value) ??
+    final displayName = YoloDetector.singleModelLabelToDisplayName(value) ??
         YoloDetector.diseaseLabelToDisplayName(value) ??
         (normalized.contains('rust')
             ? 'Corn Common Rust'
             : normalized.contains('gray')
                 ? 'Corn Gray Leaf Spot'
                 : null);
+    return displayName == null ? null : formatDiseaseName(displayName);
   }
 
   static bool isAccepted(ImageAnalysisResult result) {
@@ -64,7 +68,12 @@ class AnalysisResultViewModel {
 
   static bool isInconclusive(ImageAnalysisResult result) {
     final status = result.status.toLowerCase();
-    final label = result.topLabel.toLowerCase();
+    final label = result.topLabel.toLowerCase().trim();
+    if (label.isNotEmpty &&
+        label != 'low_confidence' &&
+        label != 'inconclusive') {
+      return false;
+    }
     return status.contains('uncertain') ||
         status.contains('inconclusive') ||
         status.contains('unclear') ||

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -64,25 +65,44 @@ class OfflineAnalysisStorage {
   }
 
   Future<List<OfflineAnalysisRecord>> _readAll() async {
-    if (GuestSessionService.instance.isGuest) {
-      return <OfflineAnalysisRecord>[];
-    }
-
     final file = await _ensureDbFile();
     final content = await file.readAsString();
     final trimmed = content.trim();
     if (trimmed.isEmpty) return <OfflineAnalysisRecord>[];
 
+    final List<dynamic> decoded;
     try {
-      final decoded = jsonDecode(trimmed) as List;
-      return decoded
-          .map((e) => OfflineAnalysisRecord.fromJson(
-                e as Map<String, dynamic>,
-              ))
-          .toList();
-    } catch (_) {
-      throw const FormatException('Local detection history is malformed.');
+      final value = jsonDecode(trimmed);
+      if (value is! List) {
+        throw const FormatException('Local detection history is not a list.');
+      }
+      decoded = value;
+    } catch (error, stackTrace) {
+      developer.log(
+        'Local detection history cache is malformed; keeping it untouched',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return <OfflineAnalysisRecord>[];
     }
+
+    final records = <OfflineAnalysisRecord>[];
+    for (final value in decoded) {
+      try {
+        if (value is! Map<String, dynamic>) {
+          throw const FormatException(
+              'Local detection history entry is not a map.');
+        }
+        records.add(OfflineAnalysisRecord.fromJson(value));
+      } catch (error, stackTrace) {
+        developer.log(
+          'Skipping malformed local detection history entry',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+    return records;
   }
 
   Future<void> _writeAll(List<OfflineAnalysisRecord> records) async {
@@ -98,8 +118,6 @@ class OfflineAnalysisStorage {
     required String uid,
     required String diseaseName,
     required double confidence,
-    String? secondaryLabel,
-    double? secondaryConfidence,
     required String localImagePath,
     List<String> symptoms = const <String>[],
     List<String> recommendations = const <String>[],
@@ -115,8 +133,6 @@ class OfflineAnalysisStorage {
       uid: uid,
       diseaseName: diseaseName,
       confidence: confidence,
-      secondaryLabel: secondaryLabel,
-      secondaryConfidence: secondaryConfidence,
       localImagePath: localImagePath,
       symptoms: symptoms,
       recommendations: recommendations,
@@ -328,7 +344,8 @@ class OfflineAnalysisStorage {
     String firestoreCollection = 'detections',
   }) async {
     final records = await _readAll();
-    final remoteSyncId = data['syncId'] as String?;
+    final remoteSyncId =
+        data['syncId'] is String ? data['syncId'] as String : null;
     final remoteLocalRecordId = data['localRecordId'];
     final remoteLocalCreatedAtMs = data['localCreatedAtMs'];
     final idx = records.indexWhere(
@@ -342,20 +359,17 @@ class OfflineAnalysisStorage {
                   record.id == remoteLocalRecordId.toInt() &&
                   record.createdAtMs == remoteLocalCreatedAtMs.toInt())),
     );
-    final diseaseName = data['diseaseName'] as String? ??
-        data['label'] as String? ??
-        data['className'] as String? ??
-        data['result'] as String?;
+    final diseaseName = _firstString(<Object?>[
+      data['diseaseName'],
+      data['label'],
+      data['className'],
+      data['result'],
+    ]);
     if (diseaseName == null || diseaseName.isEmpty) return;
 
     final confidenceValue = data['confidence'];
     final confidence =
         confidenceValue is num ? confidenceValue.toDouble() : 0.0;
-    final secondaryLabel = data['secondary_label'] as String?;
-    final secondaryConfidenceValue = data['secondary_confidence'];
-    final secondaryConfidence = secondaryConfidenceValue is num
-        ? secondaryConfidenceValue.toDouble()
-        : null;
     final imageUrl = OfflineAnalysisRecord.sanitizeImageUrl(
       data['imageUrl'] ?? (idx == -1 ? null : records[idx].imageUrl),
     );
@@ -386,8 +400,6 @@ class OfflineAnalysisStorage {
         uid: uid,
         diseaseName: diseaseName,
         confidence: confidence,
-        secondaryLabel: secondaryLabel,
-        secondaryConfidence: secondaryConfidence,
         localImagePath: null,
         status: isTrashed ? 'deleted' : 'active',
         createdAtMs: createdAtMs,
@@ -419,9 +431,6 @@ class OfflineAnalysisStorage {
     records[idx] = records[idx].copyWith(
       diseaseName: diseaseName,
       confidence: confidenceValue is num ? confidence : records[idx].confidence,
-      secondaryLabel: secondaryLabel ?? records[idx].secondaryLabel,
-      secondaryConfidence:
-          secondaryConfidence ?? records[idx].secondaryConfidence,
       createdAtMs: timestamp == null ? records[idx].createdAtMs : createdAtMs,
       status: isTrashed ? 'deleted' : 'active',
       firestoreDocId: docId,
@@ -456,6 +465,13 @@ class OfflineAnalysisStorage {
   List<String> _stringList(Object? value) {
     if (value is! List) return const <String>[];
     return value.whereType<String>().toList(growable: false);
+  }
+
+  String? _firstString(List<Object?> values) {
+    for (final value in values) {
+      if (value is String && value.isNotEmpty) return value;
+    }
+    return null;
   }
 
   int _remoteTimestampMillis(Object? value) {

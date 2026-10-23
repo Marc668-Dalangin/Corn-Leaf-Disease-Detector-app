@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_analysis_storage_model.dart';
 import '../../storage/offline_sync_service.dart';
+import '../../services/analysis_result_view_model.dart';
 import '../../widgets/app_loading_overlay.dart';
 
 class TrashPageFE extends StatefulWidget {
@@ -475,7 +476,9 @@ class _TrashPageFEState extends State<TrashPageFE> {
                                             ),
                                           ),
                                     title: Text(
-                                      item.diseaseName,
+                                      AnalysisResultViewModel.formatDiseaseName(
+                                        item.diseaseName,
+                                      ),
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w600,
                                         fontSize: 15,

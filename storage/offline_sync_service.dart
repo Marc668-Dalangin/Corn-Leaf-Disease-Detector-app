@@ -144,8 +144,6 @@ class OfflineSyncService {
               'detectedAt': FieldValue.serverTimestamp(),
               'symptoms': record.symptoms,
               'recommendations': record.recommendations,
-              'secondary_label': record.secondaryLabel,
-              'secondary_confidence': record.secondaryConfidence,
               'syncId': record.syncId,
               'localRecordId': record.id,
               'localCreatedAtMs': record.createdAtMs,
@@ -395,6 +393,28 @@ class OfflineSyncService {
     }
   }
 
+  Future<void> _applyRemoteHistoryDocument({
+    required String uid,
+    required String docId,
+    required Map<String, dynamic> data,
+    required String firestoreCollection,
+  }) async {
+    try {
+      await OfflineAnalysisStorage.instance.applyRemoteHistoryUpdate(
+        uid: uid,
+        docId: docId,
+        data: data,
+        firestoreCollection: firestoreCollection,
+      );
+    } catch (error, stackTrace) {
+      developer.log(
+        '[HISTORY PARSE WARNING] Skipping malformed Firestore document $docId',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
   Future<bool> syncUserHistory() async {
     if (GuestSessionService.instance.isGuest || _isHistorySyncing) return false;
     final user = FirebaseAuth.instance.currentUser;
@@ -423,7 +443,7 @@ class OfflineSyncService {
           if (remoteSyncId is String && remoteSyncId.isNotEmpty) {
             cloudSyncIds.add(remoteSyncId);
           }
-          await OfflineAnalysisStorage.instance.applyRemoteHistoryUpdate(
+          await _applyRemoteHistoryDocument(
             uid: user.uid,
             docId: document.id,
             data: documentData,
@@ -466,13 +486,11 @@ class OfflineSyncService {
           .fetchHistory(uid: user.uid);
       for (final document in snapshot.docs) {
         final documentData = document.data();
-        final imageUrl = OfflineAnalysisRecord.sanitizeImageUrl(
-          documentData['imageUrl'],
-        );
-        await OfflineAnalysisStorage.instance.applyRemoteHistoryUpdate(
+        await _applyRemoteHistoryDocument(
           uid: user.uid,
           docId: document.id,
-          data: <String, dynamic>{...documentData, 'imageUrl': imageUrl},
+          data: documentData,
+          firestoreCollection: 'detections',
         );
       }
     } catch (error, stackTrace) {
@@ -517,7 +535,7 @@ class OfflineSyncService {
           }
           final data = doc.data();
           if (data == null) continue;
-          await OfflineAnalysisStorage.instance.applyRemoteHistoryUpdate(
+          await _applyRemoteHistoryDocument(
             uid: user.uid,
             docId: doc.id,
             data: data,

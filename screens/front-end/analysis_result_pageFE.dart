@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:prototype/data/disease_data.dart';
 
 import '../home_page.dart';
 import '../pdf_viewer_page.dart';
@@ -16,7 +17,6 @@ class AnalysisResultPageFE extends StatefulWidget {
   final String diseaseName;
   final VoidCallback onAnalyzedAnotherImage;
   final VoidCallback onBackToHome;
-  final Future<void> Function() onSaveResult;
   final bool allowSaving;
 
   const AnalysisResultPageFE({
@@ -26,22 +26,11 @@ class AnalysisResultPageFE extends StatefulWidget {
     required this.diseaseName,
     required this.onAnalyzedAnotherImage,
     required this.onBackToHome,
-    required this.onSaveResult,
     this.allowSaving = true,
   });
 
   @override
   State<AnalysisResultPageFE> createState() => _AnalysisResultPageFEState();
-}
-
-class _ResultProbabilityEntry {
-  const _ResultProbabilityEntry({
-    required this.displayName,
-    required this.confidencePercent,
-  });
-
-  final String displayName;
-  final int confidencePercent;
 }
 
 class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
@@ -84,15 +73,11 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
               widget.diseaseName != 'Invalid Image Detected',
         );
     final primaryDisplayName =
-        _friendlyDisplayNameForLabel(displayResult.topLabel);
+        AnalysisResultViewModel.resolveDisplayName(displayResult);
     final primaryConfidencePercent =
         _confidencePercent(displayResult.topLabelConfidence);
-    final resultEntries = _collectResultEntries(displayResult);
-    final secondaryEntry = resultEntries.length > 1 ? resultEntries[1] : null;
-    final shouldShowSecondary = secondaryEntry != null &&
-        secondaryEntry.confidencePercent >= 10 &&
-        _normalizeDisplayName(secondaryEntry.displayName) !=
-            _normalizeDisplayName(primaryDisplayName);
+    final isBlurRejected =
+        displayResult.status == YoloDetector.blurRejectedStatus;
     final isHealthy = _isHealthyResult(displayResult);
     final isNonCornLeaf = _isNonCornLeafResult(displayResult);
     final isInvalidImage = _isInvalidImageResult(displayResult);
@@ -100,25 +85,31 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
         AnalysisResultViewModel.isInconclusive(displayResult);
     final isConfirmedDisease =
         AnalysisResultViewModel.isConfirmedDisease(displayResult);
-    final isImageRejected = isNonCornLeaf || isInvalidImage;
-    final resultTitle = isInconclusive
-        ? 'Inconclusive Result'
-        : isInvalidImage
-            ? 'Invalid Image Detected'
-            : isNonCornLeaf
-                ? 'No Corn Leaf Detected'
-                : isHealthy
-                    ? 'Healthy Leaf'
-                    : isConfirmedDisease
-                        ? 'Disease Detected'
-                        : 'Inconclusive Result';
-    final resultSubtitle = isInconclusive
-        ? 'Please upload a clearer photo with better lighting.'
-        : isImageRejected
-            ? 'No corn leaf recognized. Please align the camera directly over a clear, well-lit corn leaf.'
-            : isHealthy
-                ? 'No disease symptoms were detected in the uploaded image.'
-                : 'The closest match from the model is shown below.';
+    final isImageRejected = isNonCornLeaf || isInvalidImage || isBlurRejected;
+    final resultTitle = isBlurRejected
+        ? 'Image Too Blurry'
+        : isInconclusive
+            ? 'Inconclusive Result'
+            : isInvalidImage
+                ? 'Invalid Image Detected'
+                : isNonCornLeaf
+                    ? 'No Corn Leaf Detected'
+                    : isHealthy
+                        ? 'Healthy Leaf'
+                        : isConfirmedDisease
+                            ? 'Disease Detected'
+                            : 'Inconclusive Result';
+    final resultSubtitle = isBlurRejected
+        ? displayResult.message ?? YoloDetector.severeBlurMessage
+        : displayResult.hasLowConfidenceNotice
+            ? displayResult.message ?? YoloDetector.lowConfidenceBlurNotice
+            : isInconclusive
+                ? 'Please upload a clearer photo with better lighting.'
+                : isImageRejected
+                    ? 'No corn leaf recognized. Please align the camera directly over a clear, well-lit corn leaf.'
+                    : isHealthy
+                        ? 'No disease symptoms were detected in the uploaded image.'
+                        : 'The closest match from the model is shown below.';
 
     return AppLoadingOverlay(
       isLoading: _isLoading,
@@ -175,19 +166,13 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                       resultSubtitle: resultSubtitle,
                       primaryName: primaryDisplayName,
                       primaryConfidencePercent: primaryConfidencePercent,
-                      secondaryEntry:
-                          shouldShowSecondary ? secondaryEntry : null,
                       isHealthy: isHealthy,
                       isImageRejected: isImageRejected,
                       isInconclusive: isInconclusive,
-                      showSecondaryForRejected: shouldShowSecondary &&
-                          displayResult.secondaryResult != null &&
-                          _isDiseaseLabel(
-                            displayResult.secondaryResult!.label,
-                          ) &&
-                          displayResult.secondaryResult!.confidence >= 0.10,
                     ),
-                    if (!isInvalidImage && !isInconclusive) ...[
+                    if (!isInvalidImage &&
+                        !isInconclusive &&
+                        !isBlurRejected) ...[
                       SizedBox(height: 16 * uiScale),
                       _buildSectionCard(
                         title: 'Disease Description',
@@ -197,7 +182,6 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                         ),
                         colorScheme: colorScheme,
                         uiScale: uiScale,
-                        maxHeight: 720.0,
                       ),
                     ],
                     SizedBox(height: 20 * uiScale),
@@ -233,44 +217,9 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                         ),
                       ],
                     ),
-                    if (!isInconclusive && widget.allowSaving) ...[
-                      SizedBox(height: 12 * uiScale),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SizedBox(
-                              height: buttonHeight,
-                              child: ElevatedButton(
-                                onPressed: () async {
-                                  setState(() {
-                                    _isLoading = true;
-                                    _loadingMessage = 'Saving result...';
-                                  });
-                                  await widget.onSaveResult();
-                                  if (!mounted) return;
-                                  setState(() {
-                                    _isLoading = false;
-                                  });
-                                },
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: colorScheme.primaryContainer,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: Text(
-                                  'Save Result',
-                                  style: TextStyle(
-                                    fontSize: 14 * uiScale,
-                                    fontWeight: FontWeight.w700,
-                                    color: colorScheme.onPrimaryContainer,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    if (!isInconclusive &&
+                        !isBlurRejected &&
+                        widget.allowSaving) ...[
                       SizedBox(height: 12 * uiScale),
                       Row(
                         children: [
@@ -317,11 +266,9 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     required String resultSubtitle,
     required String primaryName,
     required int primaryConfidencePercent,
-    required _ResultProbabilityEntry? secondaryEntry,
     required bool isHealthy,
     required bool isImageRejected,
     required bool isInconclusive,
-    required bool showSecondaryForRejected,
   }) {
     if (isInconclusive) {
       return Card(
@@ -447,50 +394,6 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                 ),
               ),
             ],
-            if (secondaryEntry != null &&
-                (!isImageRejected || showSecondaryForRejected)) ...[
-              SizedBox(height: 12 * uiScale),
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: colorScheme.surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: colorScheme.outlineVariant),
-                ),
-                padding: EdgeInsets.all(14 * uiScale),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Secondary Symptom Detected:',
-                      style: TextStyle(
-                        fontSize: 12 * uiScale,
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    SizedBox(height: 6 * uiScale),
-                    Text(
-                      secondaryEntry.displayName,
-                      style: TextStyle(
-                        fontSize: 16 * uiScale,
-                        fontWeight: FontWeight.w800,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    SizedBox(height: 8 * uiScale),
-                    Text(
-                      'Confidence ${secondaryEntry.confidencePercent}%',
-                      style: TextStyle(
-                        fontSize: 13 * uiScale,
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ],
         ),
       ),
@@ -503,7 +406,6 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     required Widget content,
     required ColorScheme colorScheme,
     required double uiScale,
-    required double maxHeight,
   }) {
     return Card(
       elevation: 0,
@@ -512,6 +414,7 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
       child: Padding(
         padding: EdgeInsets.all(16 * uiScale),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -529,63 +432,11 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
               ],
             ),
             SizedBox(height: 12 * uiScale),
-            SizedBox(
-              height: maxHeight,
-              child: SingleChildScrollView(
-                child: content,
-              ),
-            ),
+            content,
           ],
         ),
       ),
     );
-  }
-
-  String _friendlyDisplayNameForLabel(String? value) {
-    final normalized = (value ?? '').trim().toLowerCase();
-
-    if (normalized.isEmpty) {
-      return 'Result';
-    }
-
-    switch (normalized) {
-      case 'healthy_corn_leaf':
-      case 'healthy leaf':
-        return 'Healthy Leaf';
-      case 'corn_common_rust':
-      case 'common rust':
-        return 'Common Rust';
-      case 'corn_gray_leaf_spot':
-      case 'gray leaf spot':
-        return 'Gray Leaf Spot';
-      case 'corn_leaf_blight':
-      case 'leaf blight':
-        return 'Leaf Blight';
-      case 'corn_brown_spot':
-      case 'brown spot':
-        return 'Brown Spot';
-      case 'corn_downey_mildew':
-      case 'downy mildew':
-        return 'Downy Mildew';
-      case 'non_corn_leaf':
-      case 'not_corn_leaf':
-      case 'not corn leaf':
-      case 'not a corn leaf':
-        return 'Not a Corn Leaf';
-      default:
-        return AnalysisResultViewModel.resolveDisplayName(
-          widget.analysisResult ??
-              ImageAnalysisResult(
-                status: widget.diseaseName,
-                confidence: 1.0,
-                topLabel: widget.diseaseName,
-                topLabelConfidence: 1.0,
-                isCornLeaf: widget.diseaseName != 'Not Corn Leaf' &&
-                    widget.diseaseName != 'Unrecognized Image' &&
-                    widget.diseaseName != 'Invalid Image Detected',
-              ),
-        );
-    }
   }
 
   bool _isHealthyResult(ImageAnalysisResult result) {
@@ -615,72 +466,6 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     return (confidence * 100).clamp(0.0, 100.0).round();
   }
 
-  List<_ResultProbabilityEntry> _collectResultEntries(
-      ImageAnalysisResult result) {
-    final primary = result.primaryResult;
-    final secondary = result.secondaryResult;
-    if (primary != null) {
-      final topIsNonDisease =
-          _isHealthyResult(result) || _isNonCornLeafResult(result);
-      final secondaryIsDisease =
-          secondary != null && _isDiseaseLabel(secondary.label);
-      final showSecondary = secondary != null &&
-          secondary.confidence >= 0.10 &&
-          (!topIsNonDisease ||
-              result.topLabelConfidence <= 0.85 ||
-              secondaryIsDisease);
-      return <_ResultProbabilityEntry>[
-        _ResultProbabilityEntry(
-          displayName: _friendlyDisplayNameForLabel(primary.label),
-          confidencePercent: _confidencePercent(primary.confidence),
-        ),
-        if (showSecondary)
-          _ResultProbabilityEntry(
-            displayName: _friendlyDisplayNameForLabel(secondary.label),
-            confidencePercent: _confidencePercent(secondary.confidence),
-          ),
-      ];
-    }
-
-    final probabilities = result.cornLeafInference?.allProbabilities ?? {};
-    if (probabilities.isEmpty) {
-      final primary = _ResultProbabilityEntry(
-        displayName: _friendlyDisplayNameForLabel(result.topLabel),
-        confidencePercent: _confidencePercent(result.topLabelConfidence),
-      );
-      return <_ResultProbabilityEntry>[primary];
-    }
-
-    final entries = probabilities.entries
-        .map((entry) => _ResultProbabilityEntry(
-              displayName: _friendlyDisplayNameForLabel(entry.key),
-              confidencePercent: _confidencePercent(entry.value),
-            ))
-        .toList(growable: false)
-      ..sort((a, b) => b.confidencePercent.compareTo(a.confidencePercent));
-
-    final top = entries.first;
-    final second = entries.length > 1 && entries[1].confidencePercent >= 10
-        ? entries[1]
-        : null;
-
-    return <_ResultProbabilityEntry>[top, if (second != null) second];
-  }
-
-  bool _isDiseaseLabel(String label) {
-    final normalized = label.toLowerCase().replaceAll('-', '_');
-    return const {
-      'corn_brown_spot',
-      'corn_common_rust',
-      'corn_downey_mildew',
-      'corn_gray_leaf_spot',
-      'corn_leaf_blight',
-    }.contains(normalized);
-  }
-
-  String _normalizeDisplayName(String name) =>
-      name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
-
   String _getDiseaseDescription(String name) {
     // Normalize similar to other description provider to match various label formats.
     String normalize(String s) {
@@ -692,6 +477,10 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     }
 
     final normalized = normalize(name);
+
+    if (normalized.contains('leaf blight')) {
+      return DiseaseData.formattedDescription(name);
+    }
 
     if (normalized.contains('gray leaf spot') ||
         normalized.contains('corn gray leaf') ||
@@ -705,8 +494,9 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
 
     // Fallback: keep previous switch-based coverage for other exact names.
     switch (name) {
+      case 'Northern Corn Leaf Blight':
       case 'Corn Leaf Blight':
-        return '''Corn Leaf Blight:\n\nCharacteristic Symptoms:\n- Small, round to oval yellow spots first appear on the leaves.\n- As the disease progresses, the spots become brown to dark brown and are often surrounded by a yellow halo.\n- Numerous spots may develop in narrow bands across the leaf blade, following the leaf veins.\n- Brown to black lesions may also develop on the leaf midrib, leaf sheath, and stalk.\n- Severe infections can reduce the green leaf area, affecting photosynthesis and plant vigor.\n\nConditions for Disease Development:\n- Warm temperatures ranging from 23°C to 30°C favor disease development.\n- Frequent rainfall, prolonged leaf wetness, and high humidity promote infection.\n- The pathogen survives in infected corn residues left in the field.\n- Spores are spread by splashing rain or irrigation water.\n- Fields with poor drainage or standing water are more susceptible to disease development.\n\nManagement and Control:\n- Plant resistant or tolerant corn varieties when available.\n- Rotate corn with non-host crops to reduce disease inoculum in the field.\n- Remove or properly manage infected crop residues after harvest.\n- Improve field drainage to minimize prolonged soil moisture and standing water.\n- Monitor fields regularly during the rainy season.\n- Apply recommended fungicides when disease pressure is high and according to local agricultural recommendations.\n\nReferences\nThe CIMMYT Maize Program. (2003). Maize Diseases: A Guide for Field Identification (4th ed.). Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).\nWise, K., & Mueller, D. (2011). Physoderma Brown Spot of Corn. Purdue Extension, BP-98-W.\nRobertson, A. E. (2023). Physoderma Brown Spot and Stalk Rot of Corn. Iowa State University Extension and Outreach.\nCagayan Valley Research Center, Department of Agriculture. (2018). Corn Production Technology Guide. Philippines.''';
+        return DiseaseData.formattedDescription(name);
       case 'Brown Spot':
       case 'Brown Spot (Physoderma Brown Spot)':
         return '''Brown Spot (Physoderma Brown Spot):\n\nCharacteristic Symptoms:\n- Small, round to oval yellow spots first appear on the leaves.\n- As the disease progresses, the spots become brown to dark brown and are often surrounded by a yellow halo.\n- Numerous spots may develop in narrow bands across the leaf blade, following the leaf veins.\n- Brown to black lesions may also develop on the leaf midrib, leaf sheath, and stalk.\n- Severe infections can reduce the green leaf area, affecting photosynthesis and plant vigor.\n\nConditions for Disease Development:\n- Warm temperatures ranging from 23°C to 30°C favor disease development.\n- Frequent rainfall, prolonged leaf wetness, and high humidity promote infection.\n- The pathogen survives in infected corn residues left in the field.\n- Spores are spread by splashing rain or irrigation water.\n- Fields with poor drainage or standing water are more susceptible to disease development.\n\nManagement and Control:\n- Plant resistant or tolerant corn varieties when available.\n- Rotate corn with non-host crops to reduce disease inoculum in the field.\n- Remove or properly manage infected crop residues after harvest.\n- Improve field drainage to minimize prolonged soil moisture and standing water.\n- Monitor fields regularly during the rainy season.\n- Apply recommended fungicides when disease pressure is high and according to local agricultural recommendations.\n\nReferences\nThe CIMMYT Maize Program. (2003). Maize Diseases: A Guide for Field Identification (4th ed.). Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).\nWise, K., & Mueller, D. (2011). Physoderma Brown Spot of Corn. Purdue Extension, BP-98-W.\nRobertson, A. E. (2023). Physoderma Brown Spot and Stalk Rot of Corn. Iowa State University Extension and Outreach.\nCagayan Valley Research Center, Department of Agriculture. (2018). Corn Production Technology Guide. Philippines.''';
@@ -785,6 +575,7 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
         diseaseName: widget.diseaseName,
         diseaseDescription: description,
         imagePath: widget.imageFile.path,
+        confidence: widget.analysisResult?.topLabelConfidence,
         isShortFormat: isShortFormat,
       );
 

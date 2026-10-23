@@ -105,8 +105,8 @@ class DiseaseData {
         ],
       ),
     ),
-    'Corn Leaf Blight': DiseaseData(
-      name: 'Corn Leaf Blight',
+    'northern-corn-leaf-blight': DiseaseData(
+      name: 'Northern Corn Leaf Blight',
       en: DiseaseDescriptionContent(
         symptoms: [
           'Long gray, brown, or tan spots appear on the leaves.',
@@ -279,15 +279,23 @@ class DiseaseData {
   static const DiseaseData unknown = DiseaseData(
     name: 'Disease information unavailable',
     en: DiseaseDescriptionContent(
-      symptoms: ['No disease-specific information is available for this result.'],
-      conditions: ['The result does not match a supported disease description.'],
+      symptoms: [
+        'No disease-specific information is available for this result.'
+      ],
+      conditions: [
+        'The result does not match a supported disease description.'
+      ],
       management: [
         'Confirm the result with a local agricultural specialist.',
       ],
     ),
     tl: DiseaseDescriptionContent(
-      symptoms: ['Walang impormasyong partikular sa sakit para sa resultang ito.'],
-      conditions: ['Hindi tumutugma ang resulta sa mga suportadong paglalarawan ng sakit.'],
+      symptoms: [
+        'Walang impormasyong partikular sa sakit para sa resultang ito.'
+      ],
+      conditions: [
+        'Hindi tumutugma ang resulta sa mga suportadong paglalarawan ng sakit.'
+      ],
       management: [
         'Kumpirmahin ang resulta sa isang lokal na eksperto sa agrikultura.',
       ],
@@ -311,8 +319,10 @@ class DiseaseData {
         normalized.contains('physoderma')) {
       return diseases['Brown Spot'] ?? unknown;
     }
-    if (normalized.contains('leaf blight')) {
-      return diseases['Corn Leaf Blight'] ?? unknown;
+    if (normalized == 'corn leaf blight' ||
+        normalized == 'northern corn leaf blight' ||
+        normalized.contains('leaf blight')) {
+      return diseases['northern-corn-leaf-blight'] ?? unknown;
     }
     if (normalized.contains('healthy')) return healthy;
     if (normalized.contains('non corn') ||
@@ -322,6 +332,21 @@ class DiseaseData {
       return nonCornLeaf;
     }
     return unknown;
+  }
+
+  static String formattedDescription(
+    String name, {
+    DiseaseLanguage language = DiseaseLanguage.english,
+  }) {
+    final disease = forName(name);
+    final content = disease.contentFor(language);
+    final symptoms = content.symptoms.map((item) => '- $item').join('\n');
+    final conditions = content.conditions.map((item) => '- $item').join('\n');
+    final management = content.management.map((item) => '- $item').join('\n');
+    return '${disease.name}:\n\n'
+        'Characteristic Symptoms:\n$symptoms\n\n'
+        'Conditions for Disease Development:\n$conditions\n\n'
+        'Management and Control:\n$management';
   }
 
   static String _normalize(String name) {

@@ -1,11 +1,11 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class OfflineAnalysisRecord {
   OfflineAnalysisRecord({
     required this.id,
     required this.uid,
     required this.diseaseName,
     required this.confidence,
-    this.secondaryLabel,
-    this.secondaryConfidence,
     required this.localImagePath,
     required this.status,
     required this.createdAtMs,
@@ -25,8 +25,6 @@ class OfflineAnalysisRecord {
   final String uid;
   final String diseaseName;
   final double confidence;
-  final String? secondaryLabel;
-  final double? secondaryConfidence;
   final String? localImagePath;
   final String status;
   final int createdAtMs;
@@ -55,8 +53,6 @@ class OfflineAnalysisRecord {
     String? uid,
     String? diseaseName,
     double? confidence,
-    String? secondaryLabel,
-    double? secondaryConfidence,
     String? localImagePath,
     String? status,
     int? createdAtMs,
@@ -79,8 +75,6 @@ class OfflineAnalysisRecord {
       uid: uid ?? this.uid,
       diseaseName: diseaseName ?? this.diseaseName,
       confidence: confidence ?? this.confidence,
-      secondaryLabel: secondaryLabel ?? this.secondaryLabel,
-      secondaryConfidence: secondaryConfidence ?? this.secondaryConfidence,
       localImagePath: clearLocalImagePath
           ? null
           : localImagePath == null || localImagePath.isEmpty
@@ -107,8 +101,6 @@ class OfflineAnalysisRecord {
         'userId': uid,
         'diseaseName': diseaseName,
         'confidence': confidence,
-        'secondary_label': secondaryLabel,
-        'secondary_confidence': secondaryConfidence,
         'localImagePath': localImagePath,
         'status': status,
         'createdAtMs': createdAtMs,
@@ -126,37 +118,66 @@ class OfflineAnalysisRecord {
       };
 
   factory OfflineAnalysisRecord.fromJson(Map<String, dynamic> json) {
-    final secondaryConfidenceValue =
-        json['secondary_confidence'] ?? json['secondaryConfidence'];
+    final id = _parseInt(json['id']);
+    final uid = _stringValue(json['uid']) ?? _stringValue(json['userId']);
+    final diseaseName = _stringValue(json['diseaseName']);
+    if (id == null || uid == null || diseaseName == null) {
+      throw const FormatException('Local detection history entry is invalid.');
+    }
+
     return OfflineAnalysisRecord(
-      id: (json['id'] as num).toInt(),
-      uid: (json['uid'] ?? json['userId']) as String,
-      diseaseName: json['diseaseName'] as String,
-      confidence: (json['confidence'] as num).toDouble(),
-      secondaryLabel:
-          (json['secondary_label'] ?? json['secondaryLabel']) as String?,
-      secondaryConfidence: secondaryConfidenceValue is num
-          ? secondaryConfidenceValue.toDouble()
-          : null,
-      localImagePath: json['localImagePath'] as String?,
-      status: json['status'] as String,
-      createdAtMs: ((json['createdAtMs'] ?? json['timestamp']) as num).toInt(),
-      syncId: json['syncId'] as String?,
-      errorMessage: json['errorMessage'] as String?,
-      syncStatus: json['syncStatus'] as String? ?? 'pending',
-      firestoreDocId: json['firestoreDocId'] as String?,
-      firestoreCollection: json['firestoreCollection'] as String? ??
+      id: id,
+      uid: uid,
+      diseaseName: diseaseName,
+      confidence: _parseDouble(json['confidence']) ?? 0.0,
+      localImagePath: _stringValue(json['localImagePath']),
+      status: _stringValue(json['status']) ?? 'active',
+      createdAtMs: _parseTimestampMillis(
+            json['createdAtMs'] ?? json['timestamp'],
+          ) ??
+          0,
+      syncId: _stringValue(json['syncId']),
+      errorMessage: _stringValue(json['errorMessage']),
+      syncStatus: _stringValue(json['syncStatus']) ?? 'pending',
+      firestoreDocId: _stringValue(json['firestoreDocId']),
+      firestoreCollection: _stringValue(json['firestoreCollection']) ??
           (json['firestoreDocId'] != null ? 'detection_history' : 'detections'),
-      pendingRemoteAction: json['pendingRemoteAction'] as String?,
-      symptoms: (json['symptoms'] as List<dynamic>? ?? const <dynamic>[])
-          .whereType<String>()
-          .toList(growable: false),
-      recommendations:
-          (json['recommendations'] as List<dynamic>? ?? const <dynamic>[])
-              .whereType<String>()
-              .toList(growable: false),
+      pendingRemoteAction: _stringValue(json['pendingRemoteAction']),
+      symptoms: _stringList(json['symptoms']),
+      recommendations: _stringList(json['recommendations']),
       imageUrl: sanitizeImageUrl(json['imageUrl']),
-      imageBase64: json['imageBase64'] as String?,
+      imageBase64: _stringValue(json['imageBase64']),
     );
+  }
+
+  static String? _stringValue(Object? value) =>
+      value is String && value.isNotEmpty ? value : null;
+
+  static double? _parseDouble(Object? value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+
+  static int? _parseInt(Object? value) {
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
+  }
+
+  static int? _parseTimestampMillis(Object? value) {
+    if (value is Timestamp) return value.toDate().millisecondsSinceEpoch;
+    if (value is DateTime) return value.millisecondsSinceEpoch;
+    if (value is num) return value.toInt();
+    if (value is String) {
+      return int.tryParse(value) ??
+          DateTime.tryParse(value)?.millisecondsSinceEpoch;
+    }
+    return null;
+  }
+
+  static List<String> _stringList(Object? value) {
+    if (value is! List) return const <String>[];
+    return value.whereType<String>().toList(growable: false);
   }
 }

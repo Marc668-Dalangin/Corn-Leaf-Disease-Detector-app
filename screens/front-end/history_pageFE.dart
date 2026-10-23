@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../../storage/offline_analysis_storage.dart';
-import '../../storage/offline_sync_service.dart';
 import '../../widgets/results_section.dart';
 
-class HistoryPageFE extends StatelessWidget {
+class HistoryPageFE extends StatefulWidget {
   const HistoryPageFE({super.key});
+
+  @override
+  State<HistoryPageFE> createState() => _HistoryPageFEState();
+}
+
+class _HistoryPageFEState extends State<HistoryPageFE> {
+  final GlobalKey<ResultsSectionState> _resultsKey =
+      GlobalKey<ResultsSectionState>();
 
   @override
   Widget build(BuildContext context) {
@@ -15,14 +21,9 @@ class HistoryPageFE extends StatelessWidget {
       ),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () async {
-            try {
-              await OfflineSyncService.instance.syncPendingRecords();
-            } finally {
-              await OfflineSyncService.instance.fetchUserHistoryFromCloud();
-              OfflineAnalysisStorage.instance.notifyChanged();
-            }
-          },
+          onRefresh: () =>
+              _resultsKey.currentState?.refreshHistory() ??
+              Future<void>.value(),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             child: Column(
@@ -48,7 +49,7 @@ class HistoryPageFE extends StatelessWidget {
                     ],
                   ),
                 ),
-                const ResultsSection(),
+                ResultsSection(key: _resultsKey),
               ],
             ),
           ),

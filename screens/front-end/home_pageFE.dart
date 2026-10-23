@@ -129,8 +129,6 @@ class _HomePageFEState extends State<HomePageFE>
             selectedImageFile,
             predicted,
             confidence,
-            result?.secondaryResult?.label,
-            result?.secondaryResult?.confidence,
           );
       final isGuest = GuestSessionService.instance.isGuest;
       if (isAccepted && !isGuest) {
@@ -147,10 +145,17 @@ class _HomePageFEState extends State<HomePageFE>
               onAnalyzedAnotherImage: _resetToHome,
               onBackToHome: _resetToHome,
               allowSaving: !isGuest,
-              onSaveResult: isGuest ? () async {} : saveOnce,
             ),
           ),
         );
+        if (result?.status == YoloDetector.blurRejectedStatus) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(result?.message ?? YoloDetector.severeBlurMessage),
+              duration: const Duration(seconds: 5),
+            ),
+          );
+        }
       }
     } catch (e) {
       _isPickingImage = false;
@@ -176,8 +181,6 @@ class _HomePageFEState extends State<HomePageFE>
     File imageFile,
     String diseaseName,
     double confidence,
-    String? secondaryLabel,
-    double? secondaryConfidence,
   ) async {
     if (GuestSessionService.instance.isGuest) return;
 
@@ -207,8 +210,6 @@ class _HomePageFEState extends State<HomePageFE>
         uid: uid,
         diseaseName: diseaseName,
         confidence: confidence,
-        secondaryLabel: secondaryLabel,
-        secondaryConfidence: secondaryConfidence,
         localImagePath: localImagePath,
         symptoms: diseaseDetails.symptoms,
         recommendations: diseaseDetails.management,

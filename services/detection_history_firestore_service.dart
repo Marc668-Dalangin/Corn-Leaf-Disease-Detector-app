@@ -26,7 +26,7 @@ class DetectionHistoryFirestoreService {
   Future<QuerySnapshot<Map<String, dynamic>>> fetchHistory({
     required String uid,
     bool includeLegacy = false,
-    Source source = Source.server,
+    Source source = Source.serverAndCache,
   }) {
     return (includeLegacy ? _legacyHistoryRef(uid) : _historyRef(uid))
         .get(GetOptions(source: source));
@@ -61,8 +61,6 @@ class DetectionHistoryFirestoreService {
       'symptoms': record.symptoms,
       'recommendations': record.recommendations,
       'imageUrl': imageUrl,
-      'secondary_label': record.secondaryLabel,
-      'secondary_confidence': record.secondaryConfidence,
       'syncId': record.syncId,
       'localRecordId': record.id,
       'localCreatedAtMs': record.createdAtMs,

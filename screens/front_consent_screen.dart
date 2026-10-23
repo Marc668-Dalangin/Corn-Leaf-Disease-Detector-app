@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/legal/consent_service.dart';
 import '../features/legal/privacy_notice_page.dart';
@@ -13,15 +14,37 @@ class FrontConsentScreen extends StatefulWidget {
 }
 
 class _FrontConsentScreenState extends State<FrontConsentScreen> {
+  static const _consentPreferenceKey = 'has_accepted_consent';
+
   bool _isConsentAgreed = false;
+  bool _isConsentLocked = false;
   bool _isContinuing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadConsent();
+  }
+
+  Future<void> _loadConsent() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted || prefs.getBool(_consentPreferenceKey) != true) return;
+
+    setState(() {
+      _isConsentAgreed = true;
+      _isConsentLocked = true;
+    });
+  }
 
   Future<void> _continue({required bool asGuest}) async {
     if (!_isConsentAgreed || _isContinuing) return;
 
     setState(() {
       _isContinuing = true;
+      _isConsentLocked = true;
     });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_consentPreferenceKey, true);
     await ConsentService.instance.saveConsent();
     if (!mounted) return;
 
@@ -116,7 +139,7 @@ class _FrontConsentScreenState extends State<FrontConsentScreen> {
                             controlAffinity: ListTileControlAffinity.leading,
                             value: _isConsentAgreed,
                             activeColor: primaryColor,
-                            onChanged: _isContinuing
+                            onChanged: _isConsentLocked
                                 ? null
                                 : (value) => setState(
                                       () => _isConsentAgreed = value ?? false,
@@ -136,7 +159,9 @@ class _FrontConsentScreenState extends State<FrontConsentScreen> {
                                   ),
                                 );
                               },
-                              child: const Text('Read Notice'),
+                              child: const Text(
+                                'Read Privacy Notice and Terms of Use',
+                              ),
                             ),
                           ),
                         ],
@@ -165,7 +190,7 @@ class _FrontConsentScreenState extends State<FrontConsentScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text('Sign In / Register'),
+                          : const Text('Sign In'),
                     ),
                   ),
                   const SizedBox(height: 10),
