@@ -49,16 +49,10 @@ class ProfilePageFE extends StatelessWidget {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         backgroundColor:
             theme.appBarTheme.backgroundColor ?? colorScheme.primary,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back_ios,
-            color: theme.appBarTheme.foregroundColor ?? colorScheme.onPrimary,
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
         centerTitle: true,
         title: Text(
           'Profile',
@@ -248,28 +242,6 @@ class ProfilePageFE extends StatelessWidget {
                             },
                           ),
                         ],
-                      ),
-                    ),
-                    SizedBox(height: 16 * uiScale),
-                    Text(
-                      'Preferences',
-                      style: TextStyle(
-                          fontSize: 16 * uiScale, fontWeight: FontWeight.w900),
-                    ),
-                    SizedBox(height: 8 * uiScale),
-                    Card(
-                      elevation: 0.5,
-                      child: ListTile(
-                        leading: const Icon(Icons.notifications),
-                        title: Text(
-                          'Notification preferences',
-                          style: TextStyle(fontSize: 14 * uiScale),
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.of(context)
-                              .pushNamed('/notification_preferences');
-                        },
                       ),
                     ),
                     SizedBox(height: 16 * uiScale),

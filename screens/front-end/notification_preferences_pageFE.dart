@@ -52,16 +52,10 @@ class _NotificationPreferencesPageFEState
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         backgroundColor:
             theme.appBarTheme.backgroundColor ?? colorScheme.primary,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back_ios,
-            color: theme.appBarTheme.foregroundColor ?? colorScheme.onPrimary,
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
         centerTitle: true,
         title: Text(
           'Notifications',

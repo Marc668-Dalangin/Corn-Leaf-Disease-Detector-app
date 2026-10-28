@@ -14,7 +14,12 @@ import '../../widgets/upload_button.dart';
 import '../../widgets/app_loading_overlay.dart';
 
 import 'analysis_result_pageFE.dart';
+import '../live_detection_screen.dart';
 import '../login_page.dart';
+import 'history_pageFE.dart';
+import 'notification_preferences_pageFE.dart';
+import 'profile_pageFE.dart';
+import 'trash_pageFE.dart';
 
 import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_image_store.dart';
@@ -32,11 +37,8 @@ class HomePageFE extends StatefulWidget {
   State<HomePageFE> createState() => _HomePageFEState();
 }
 
-class _HomePageFEState extends State<HomePageFE>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _drawerController;
-  late Animation<Offset> _slideAnimation;
-  bool _isDrawerOpen = false;
+class _HomePageFEState extends State<HomePageFE> {
+  int _selectedTabIndex = 0;
 
   File? imageFile;
   ImageAnalysisResult? analysisResult;
@@ -294,20 +296,6 @@ class _HomePageFEState extends State<HomePageFE>
   @override
   void initState() {
     super.initState();
-    _drawerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(-1.0, 0.0),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _drawerController,
-        curve: Curves.easeInOut,
-      ),
-    );
-
     _syncLegacyPendingResults();
     unawaited(_warmAnalyzers());
   }
@@ -333,19 +321,7 @@ class _HomePageFEState extends State<HomePageFE>
 
   @override
   void dispose() {
-    _drawerController.dispose();
     super.dispose();
-  }
-
-  void _openDrawer() {
-    setState(() => _isDrawerOpen = true);
-    _drawerController.forward();
-  }
-
-  void _closeDrawer() {
-    _drawerController.reverse().then((_) {
-      setState(() => _isDrawerOpen = false);
-    });
   }
 
   Future<void> _handleLogout() async {
@@ -408,7 +384,6 @@ class _HomePageFEState extends State<HomePageFE>
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
-    final screenHeight = size.height;
     final isTablet = size.shortestSide >= 600;
     final isLandscape = size.width > size.height;
     final uiScale = _uiScale(context);
@@ -417,33 +392,36 @@ class _HomePageFEState extends State<HomePageFE>
     final topSpacing = (60 * uiScale).clamp(34.0, 60.0).toDouble();
     final status = analysisResult?.status;
     final colorScheme = Theme.of(context).colorScheme;
-    final onSurface = colorScheme.onSurface;
-    final currentUser = FirebaseAuth.instance.currentUser;
-    final isGuest = currentUser == null || currentUser.isAnonymous;
-
     return AppLoadingOverlay(
       isLoading: _isAnalyzing,
       message: 'Analyzing image... Please wait a moment for a reliable result.',
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF2F7F39),
-          elevation: 0,
-          centerTitle: true,
-          leading: IconButton(
-            icon: const Icon(Icons.menu, color: Colors.white),
-            onPressed: _openDrawer,
-          ),
-          title: const Text(
-            "",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        body: Stack(
+        appBar: _selectedTabIndex == 0
+            ? AppBar(
+                automaticallyImplyLeading: false,
+                backgroundColor: const Color(0xFF2F7F39),
+                elevation: 0,
+                centerTitle: true,
+                title: const Text(
+                  "",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.logout, color: Colors.white),
+                    tooltip: 'Logout',
+                    onPressed: _handleLogout,
+                  ),
+                ],
+              )
+            : null,
+        body: IndexedStack(
+          index: _selectedTabIndex,
           children: [
             SingleChildScrollView(
               physics: const ClampingScrollPhysics(),
@@ -517,6 +495,27 @@ class _HomePageFEState extends State<HomePageFE>
                           ),
                         ),
                         SizedBox(height: 20 * uiScale),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const LiveDetectionScreen(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.qr_code_scanner),
+                            label: const Text("Scan"),
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(double.infinity, 50),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: 20 * uiScale),
                         SizedBox(height: 12 * uiScale),
                         ImageDisplay(
                           imageFile: imageFile,
@@ -560,211 +559,41 @@ class _HomePageFEState extends State<HomePageFE>
                             leading: const Icon(Icons.history),
                             title: const Text('View Detection History'),
                             trailing: const Icon(Icons.arrow_forward_ios),
-                            onTap: () =>
-                                Navigator.of(context).pushNamed('/history'),
+                            onTap: () => setState(() => _selectedTabIndex = 1),
                           ),
                         ),
+                        const SizedBox(height: 24),
                       ],
                     ),
                   ),
                 ),
               ),
             ),
-            if (_isDrawerOpen)
-              GestureDetector(
-                onTap: _closeDrawer,
-                child: AnimatedOpacity(
-                  opacity: _isDrawerOpen ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 300),
-                  child: Container(
-                    color: Colors.black.withValues(alpha: 0.4),
-                  ),
-                ),
-              ),
-            SlideTransition(
-              position: _slideAnimation,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: SizedBox(
-                  width: 260 + 28,
-                  height: double.infinity,
-                  child: Stack(
-                    children: [
-                      Material(
-                        elevation: 8,
-                        child: Container(
-                          width: 260,
-                          height: double.infinity,
-                          color: colorScheme.surface,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.only(
-                                  top: 60,
-                                  bottom: 24,
-                                  left: 20,
-                                  right: 20,
-                                ),
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFF2F7F39),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const CircleAvatar(
-                                      radius: 30,
-                                      backgroundColor: Color(0xFF1E9B31),
-                                      child: Icon(
-                                        Icons.person,
-                                        color: Colors.white,
-                                        size: 34,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      isGuest ? 'Guest Menu' : 'Menu',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      isGuest
-                                          ? 'You are browsing without an account'
-                                          : (currentUser.email ??
-                                              'Signed in account'),
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              const Spacer(),
-                              const Divider(height: 1),
-                              ListTile(
-                                leading: const Icon(Icons.history),
-                                title: Text(
-                                  'History',
-                                  style: TextStyle(
-                                    color: onSurface,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                onTap: () {
-                                  Navigator.of(context).pushNamed('/history');
-                                  _closeDrawer();
-                                },
-                              ),
-                              ListTile(
-                                leading: const Icon(Icons.settings),
-                                title: Text(
-                                  "Settings",
-                                  style: TextStyle(
-                                    color: onSurface,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                onTap: () {
-                                  Navigator.of(context).pushNamed('/profile');
-                                  _closeDrawer();
-                                },
-                              ),
-                              ListTile(
-                                leading: const Icon(Icons.notifications),
-                                title: Text(
-                                  "Notifications",
-                                  style: TextStyle(
-                                    color: onSurface,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                onTap: () {
-                                  Navigator.of(context)
-                                      .pushNamed('/notification_preferences');
-                                  _closeDrawer();
-                                },
-                              ),
-                              ListTile(
-                                leading: const Icon(Icons.delete),
-                                title: Text(
-                                  "Trash",
-                                  style: TextStyle(
-                                    color: onSurface,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                onTap: () {
-                                  Navigator.of(context).pushNamed('/trash');
-                                  _closeDrawer();
-                                },
-                              ),
-                              const SizedBox(height: 6),
-                              ListTile(
-                                leading: Icon(
-                                    isGuest ? Icons.login : Icons.logout,
-                                    color: Colors.red),
-                                title: Text(
-                                  isGuest ? "Login" : "Logout",
-                                  style: const TextStyle(
-                                    color: Colors.red,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                onTap: _handleLogout,
-                              ),
-                              const SizedBox(height: 20),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 260,
-                        top: screenHeight / 2 - 30,
-                        child: GestureDetector(
-                          onTap: _closeDrawer,
-                          child: Container(
-                            width: 28,
-                            height: 60,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF2F7F39),
-                              borderRadius: const BorderRadius.only(
-                                topRight: Radius.circular(10),
-                                bottomRight: Radius.circular(10),
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.2),
-                                  blurRadius: 4,
-                                  offset: const Offset(2, 0),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.arrow_back_ios,
-                              color: Colors.white,
-                              size: 16,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            const HistoryPageFE(),
+            const ProfilePageFE(),
+            const NotificationPreferencesPageFE(),
+            const TrashPageFE(),
+          ],
+        ),
+        bottomNavigationBar: BottomNavigationBar(
+          currentIndex: _selectedTabIndex,
+          type: BottomNavigationBarType.fixed,
+          onTap: (index) => setState(() => _selectedTabIndex = index),
+          items: const [
+            BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.history),
+              label: 'History',
             ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.settings),
+              label: 'Settings',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.notifications),
+              label: 'Notifications',
+            ),
+            BottomNavigationBarItem(icon: Icon(Icons.delete), label: 'Trash'),
           ],
         ),
       ),

@@ -306,6 +306,7 @@ class _TrashPageFEState extends State<TrashPageFE> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         title: const Text('Trash'),
         actions: [
           TextButton(

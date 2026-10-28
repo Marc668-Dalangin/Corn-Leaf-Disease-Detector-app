@@ -934,7 +934,10 @@ class YoloDetector {
     List<int>? inputShape,
   }) {
     final orientedImage = img.bakeOrientation(image);
-    final sourceSize = math.min(orientedImage.width, orientedImage.height);
+    final uprightImage = orientedImage.width > orientedImage.height
+        ? img.copyRotate(orientedImage, angle: 90)
+        : orientedImage;
+    final sourceSize = math.min(uprightImage.width, uprightImage.height);
     final shape = inputShape ??
         <int>[
           1,
@@ -951,7 +954,7 @@ class YoloDetector {
         (height != null && height != targetHeight)) {
       throw ArgumentError('Input dimensions do not match tensor shape $shape');
     }
-    final squareImage = _centerCropSquare(orientedImage);
+    final squareImage = _centerCropSquare(uprightImage);
     final resizedImage = img.copyResize(
       squareImage,
       width: targetWidth,
@@ -1184,14 +1187,17 @@ class YoloDetector {
 
 Map<String, Object> _decodeAndPreprocessImage(Map<String, Object> arguments) {
   final bytes = arguments['bytes']! as Uint8List;
-  final originalImage = img.decodeImage(bytes);
-  if (originalImage == null) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) {
     throw StateError('Image preprocessing failed: decoded image was null');
   }
 
-  final orientedImage = img.bakeOrientation(originalImage);
+  final orientedImage = img.bakeOrientation(decoded);
+  final uprightImage = orientedImage.width > orientedImage.height
+      ? img.copyRotate(orientedImage, angle: 90)
+      : orientedImage;
   final inputShape = arguments['inputShape'] as List<int>?;
-  final sourceSize = math.min(orientedImage.width, orientedImage.height);
+  final sourceSize = math.min(uprightImage.width, uprightImage.height);
   final width = arguments['width'] as int? ??
       (inputShape == null
           ? sourceSize
@@ -1211,7 +1217,7 @@ Map<String, Object> _decodeAndPreprocessImage(Map<String, Object> arguments) {
   }
 
   final blurScore = YoloDetector.calculateImageBlurScore(orientedImage);
-  final squareImage = YoloDetector._centerCropSquare(orientedImage);
+  final squareImage = YoloDetector._centerCropSquare(uprightImage);
   final resizedImage =
       img.copyResize(squareImage, width: width, height: height);
   return <String, Object>{
