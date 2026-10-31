@@ -14,7 +14,6 @@ import '../../widgets/upload_button.dart';
 import '../../widgets/app_loading_overlay.dart';
 
 import 'analysis_result_pageFE.dart';
-import '../live_detection_screen.dart';
 import '../login_page.dart';
 import 'history_pageFE.dart';
 import 'notification_preferences_pageFE.dart';
@@ -492,27 +491,6 @@ class _HomePageFEState extends State<HomePageFE> {
                           width: double.infinity,
                           child: CameraButton(
                             onPressed: () => _pickAndAnalyzeImage(true),
-                          ),
-                        ),
-                        SizedBox(height: 20 * uiScale),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const LiveDetectionScreen(),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.qr_code_scanner),
-                            label: const Text("Scan"),
-                            style: ElevatedButton.styleFrom(
-                              minimumSize: const Size(double.infinity, 50),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
                           ),
                         ),
                         SizedBox(height: 20 * uiScale),

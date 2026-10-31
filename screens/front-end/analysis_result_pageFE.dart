@@ -5,10 +5,10 @@ import 'package:prototype/data/disease_data.dart';
 
 import '../home_page.dart';
 import '../pdf_viewer_page.dart';
-import '../../services/pdf_service.dart';
-import '../../widgets/app_loading_overlay.dart';
 import '../../services/analysis_result_view_model.dart';
+import '../../services/pdf_service.dart';
 import '../../services/yolo_detector.dart';
+import '../../widgets/app_loading_overlay.dart';
 import '../../widgets/disease_details_table.dart';
 
 class AnalysisResultPageFE extends StatefulWidget {
@@ -36,6 +36,35 @@ class AnalysisResultPageFE extends StatefulWidget {
 class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
   bool _isLoading = false;
   String _loadingMessage = 'Please wait...';
+  String _primaryDiagnosis = '';
+  String _confidenceText = '';
+  String _rawDiagnosis = '';
+  String _diseaseDetailsName = '';
+  double? _topConfidence;
+
+  @override
+  void initState() {
+    super.initState();
+    _applyAnalysisResult();
+  }
+
+  void _applyAnalysisResult() {
+    final result = widget.analysisResult;
+    final rawLabel = result?.topLabel.trim() ?? '';
+    final diagnosis = result == null
+        ? widget.diseaseName.trim()
+        : AnalysisResultViewModel.resolveDisplayName(result);
+    final confidence = result?.topLabelConfidence;
+    final diseaseName = diagnosis.isEmpty ? 'No result available' : diagnosis;
+
+    _rawDiagnosis = rawLabel;
+    _primaryDiagnosis = diseaseName;
+    _diseaseDetailsName = DiseaseData.forName(diseaseName).name;
+    _topConfidence = confidence;
+    _confidenceText = confidence == null
+        ? 'Unavailable'
+        : '${(confidence * 100).toStringAsFixed(1)}%';
+  }
 
   double _uiScale(BuildContext context) {
     final size = MediaQuery.of(context).size;
@@ -62,55 +91,6 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     final buttonHeight = (48 * uiScale).clamp(42.0, 48.0).toDouble();
 
     final colorScheme = Theme.of(context).colorScheme;
-    final displayResult = widget.analysisResult ??
-        ImageAnalysisResult(
-          status: widget.diseaseName,
-          confidence: 1.0,
-          topLabel: widget.diseaseName,
-          topLabelConfidence: 1.0,
-          isCornLeaf: widget.diseaseName != 'Not Corn Leaf' &&
-              widget.diseaseName != 'Unrecognized Image' &&
-              widget.diseaseName != 'Invalid Image Detected',
-        );
-    final primaryDisplayName =
-        AnalysisResultViewModel.resolveDisplayName(displayResult);
-    final primaryConfidencePercent =
-        _confidencePercent(displayResult.topLabelConfidence);
-    final isBlurRejected =
-        displayResult.status == YoloDetector.blurRejectedStatus;
-    final isHealthy = _isHealthyResult(displayResult);
-    final isNonCornLeaf = _isNonCornLeafResult(displayResult);
-    final isInvalidImage = _isInvalidImageResult(displayResult);
-    final isInconclusive =
-        AnalysisResultViewModel.isInconclusive(displayResult);
-    final isConfirmedDisease =
-        AnalysisResultViewModel.isConfirmedDisease(displayResult);
-    final isImageRejected = isNonCornLeaf || isInvalidImage || isBlurRejected;
-    final resultTitle = isBlurRejected
-        ? 'Image Too Blurry'
-        : isInconclusive
-            ? 'Inconclusive Result'
-            : isInvalidImage
-                ? 'Invalid Image Detected'
-                : isNonCornLeaf
-                    ? 'No Corn Leaf Detected'
-                    : isHealthy
-                        ? 'Healthy Leaf'
-                        : isConfirmedDisease
-                            ? 'Disease Detected'
-                            : 'Inconclusive Result';
-    final resultSubtitle = isBlurRejected
-        ? displayResult.message ?? YoloDetector.severeBlurMessage
-        : displayResult.hasLowConfidenceNotice
-            ? displayResult.message ?? YoloDetector.lowConfidenceBlurNotice
-            : isInconclusive
-                ? 'Please upload a clearer photo with better lighting.'
-                : isImageRejected
-                    ? 'No corn leaf recognized. Please align the camera directly over a clear, well-lit corn leaf.'
-                    : isHealthy
-                        ? 'No disease symptoms were detected in the uploaded image.'
-                        : 'The closest match from the model is shown below.';
-
     return AppLoadingOverlay(
       isLoading: _isLoading,
       message: _loadingMessage,
@@ -152,38 +132,32 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: Image.file(
-                        widget.imageFile,
-                        fit: BoxFit.cover,
+                      child: SizedBox(
+                        width: double.infinity,
                         height: imageHeight,
+                        child: Image.file(
+                          widget.imageFile,
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
                     SizedBox(height: 16 * uiScale),
                     _buildResultSummaryCard(
                       uiScale: uiScale,
                       colorScheme: colorScheme,
-                      resultTitle: resultTitle,
-                      resultSubtitle: resultSubtitle,
-                      primaryName: primaryDisplayName,
-                      primaryConfidencePercent: primaryConfidencePercent,
-                      isHealthy: isHealthy,
-                      isImageRejected: isImageRejected,
-                      isInconclusive: isInconclusive,
                     ),
-                    if (!isInvalidImage &&
-                        !isInconclusive &&
-                        !isBlurRejected) ...[
-                      SizedBox(height: 16 * uiScale),
-                      _buildSectionCard(
-                        title: 'Disease Description',
-                        icon: Icons.description_outlined,
-                        content: DiseaseDetailsTable(
-                          diseaseName: widget.diseaseName,
-                        ),
-                        colorScheme: colorScheme,
-                        uiScale: uiScale,
+                    SizedBox(height: 16 * uiScale),
+                    _buildSectionCard(
+                      title: 'Disease Description',
+                      icon: Icons.description_outlined,
+                      content: DiseaseDetailsTable(
+                        diseaseName: _diseaseDetailsName.isNotEmpty
+                            ? _diseaseDetailsName
+                            : _primaryDiagnosis,
                       ),
-                    ],
+                      colorScheme: colorScheme,
+                      uiScale: uiScale,
+                    ),
                     SizedBox(height: 20 * uiScale),
                     Row(
                       children: [
@@ -195,7 +169,8 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                                 widget.onAnalyzedAnotherImage();
                                 Navigator.of(context).pushReplacement(
                                   MaterialPageRoute(
-                                      builder: (_) => const HomePage()),
+                                    builder: (_) => const HomePage(),
+                                  ),
                                 );
                               },
                               style: ElevatedButton.styleFrom(
@@ -217,9 +192,7 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                         ),
                       ],
                     ),
-                    if (!isInconclusive &&
-                        !isBlurRejected &&
-                        widget.allowSaving) ...[
+                    if (widget.allowSaving) ...[
                       SizedBox(height: 12 * uiScale),
                       Row(
                         children: [
@@ -262,46 +235,7 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
   Widget _buildResultSummaryCard({
     required double uiScale,
     required ColorScheme colorScheme,
-    required String resultTitle,
-    required String resultSubtitle,
-    required String primaryName,
-    required int primaryConfidencePercent,
-    required bool isHealthy,
-    required bool isImageRejected,
-    required bool isInconclusive,
   }) {
-    if (isInconclusive) {
-      return Card(
-        elevation: 0,
-        color: colorScheme.errorContainer.withValues(alpha: 0.42),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Padding(
-          padding: EdgeInsets.all(18 * uiScale),
-          child: Text(
-            'Inconclusive Result. Please upload a clearer photo with better lighting.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15 * uiScale,
-              fontWeight: FontWeight.w800,
-              color: colorScheme.onErrorContainer,
-              height: 1.4,
-            ),
-          ),
-        ),
-      );
-    }
-
-    final accentColor = isImageRejected
-        ? colorScheme.error
-        : isHealthy
-            ? colorScheme.tertiary
-            : colorScheme.primary;
-    final surfaceColor = isImageRejected
-        ? colorScheme.errorContainer.withValues(alpha: 0.42)
-        : isHealthy
-            ? colorScheme.tertiaryContainer.withValues(alpha: 0.45)
-            : colorScheme.primaryContainer.withValues(alpha: 0.5);
-
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -313,87 +247,54 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
           children: [
             Row(
               children: [
-                Icon(
-                  isImageRejected
-                      ? Icons.warning_amber_rounded
-                      : isHealthy
-                          ? Icons.check_circle_outline_rounded
-                          : Icons.medical_services_outlined,
-                  color: accentColor,
-                  size: 20 * uiScale,
-                ),
+                Icon(Icons.biotech_outlined,
+                    color: colorScheme.primary, size: 20 * uiScale),
                 SizedBox(width: 8 * uiScale),
-                Text(
-                  resultTitle,
-                  style: TextStyle(
-                    fontSize: 16 * uiScale,
-                    fontWeight: FontWeight.w900,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
+                Text('Classification Result',
+                    style: TextStyle(
+                      fontSize: 16 * uiScale,
+                      fontWeight: FontWeight.w900,
+                      color: colorScheme.onSurface,
+                    )),
               ],
+            ),
+            SizedBox(height: 16 * uiScale),
+            Text(
+              'Primary Diagnosis',
+              style: TextStyle(
+                fontSize: 12 * uiScale,
+                fontWeight: FontWeight.w700,
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
             SizedBox(height: 8 * uiScale),
             Text(
-              resultSubtitle,
+              _primaryDiagnosis,
               style: TextStyle(
-                fontSize: 13 * uiScale,
-                fontWeight: FontWeight.w600,
-                color: colorScheme.onSurfaceVariant,
-                height: 1.4,
+                fontSize: 24 * uiScale,
+                fontWeight: FontWeight.w900,
+                color: colorScheme.primary,
               ),
             ),
-            SizedBox(height: 16 * uiScale),
-            if (!isImageRejected) ...[
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: surfaceColor,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                padding: EdgeInsets.symmetric(
-                    horizontal: 16 * uiScale, vertical: 18 * uiScale),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Primary Diagnosis',
-                      style: TextStyle(
-                        fontSize: 12 * uiScale,
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    SizedBox(height: 8 * uiScale),
-                    Text(
-                      primaryName,
-                      style: TextStyle(
-                        fontSize: 24 * uiScale,
-                        fontWeight: FontWeight.w900,
-                        color: accentColor,
-                      ),
-                    ),
-                    SizedBox(height: 12 * uiScale),
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                          horizontal: 14 * uiScale, vertical: 10 * uiScale),
-                      decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'Confidence $primaryConfidencePercent%',
-                        style: TextStyle(
-                          fontSize: 14 * uiScale,
-                          fontWeight: FontWeight.w800,
-                          color: accentColor,
-                        ),
-                      ),
-                    ),
-                  ],
+            SizedBox(height: 12 * uiScale),
+            Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: 14 * uiScale,
+                vertical: 10 * uiScale,
+              ),
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'Confidence $_confidenceText',
+                style: TextStyle(
+                  fontSize: 14 * uiScale,
+                  fontWeight: FontWeight.w800,
+                  color: colorScheme.onPrimaryContainer,
                 ),
               ),
-            ],
+            ),
           ],
         ),
       ),
@@ -439,33 +340,6 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     );
   }
 
-  bool _isHealthyResult(ImageAnalysisResult result) {
-    final normalized = result.topLabel.toLowerCase();
-    return normalized.contains('healthy') ||
-        normalized.contains('healthy_corn_leaf');
-  }
-
-  bool _isNonCornLeafResult(ImageAnalysisResult result) {
-    final normalized = result.topLabel.toLowerCase();
-    return normalized.contains('non_corn') ||
-        normalized.contains('not_corn') ||
-        normalized.contains('not corn') ||
-        normalized.contains('non corn');
-  }
-
-  bool _isInvalidImageResult(ImageAnalysisResult result) {
-    final status = result.status.toLowerCase();
-    final label = result.topLabel.toLowerCase();
-    return status == 'invalid image detected' ||
-        status == 'unrecognized image' ||
-        label == 'invalid_image_detected' ||
-        label == 'unrecognized_image';
-  }
-
-  int _confidencePercent(double confidence) {
-    return (confidence * 100).clamp(0.0, 100.0).round();
-  }
-
   String _getDiseaseDescription(String name) {
     // Normalize similar to other description provider to match various label formats.
     String normalize(String s) {
@@ -492,7 +366,6 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
       return '''Common Rust:\n\nCharacteristic Symptoms:\n- Pustules of common rust are large, circular to elongated with brown or cinnamon brown color.\n\nConditions for Disease Development:\n- Rust is favored by moist, cool temperatures and high humidity.\n- Hot, dry conditions typically slow or stop disease development.\n- It is spread by the wind although leaf wetness is required for infection. Cool, moist conditions favour the disease.\n- The fungus can survive on brassica weeds, in crop debris or soil for several months, even in the absence of a host.\n\nManagement and Control:\n- Plant resistant varieties (if available).\n- Plow in old crops as soon as harvesting is completed and ensure all crop residue is decomposed before planting.\n- The disease is spread by windblown spores.\n- Apply fungicides such as difenoconazole (e.g. ScoreR, Montana®, PursueR, Bash®), azoxystrobin (e.g. Amistar®, Mirador, RobatoR), pyraclostrobin (e.g. Cabrio 25 ECR), chlorothalonil (e.g. Daconil®, Agronil®, Yoda®, Rover®, Yoda 500R, tebuconazole (e.g. Folicur 25 WPR, Orious®).\n\nReferences\nhttps://www.pioneer.com/home/site/ca/agronomy/crop-management/corn-insect-disease/common-rust-of-corn/\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
     }
 
-    // Fallback: keep previous switch-based coverage for other exact names.
     switch (name) {
       case 'Northern Corn Leaf Blight':
       case 'Corn Leaf Blight':
@@ -569,13 +442,15 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     });
 
     try {
-      final description = _getDiseaseDescription(widget.diseaseName);
+      final description = _getDiseaseDescription(
+        _rawDiagnosis.isNotEmpty ? _rawDiagnosis : _primaryDiagnosis,
+      );
 
       final success = await PDFService.generateAndSavePDF(
-        diseaseName: widget.diseaseName,
+        diseaseName: _primaryDiagnosis,
         diseaseDescription: description,
         imagePath: widget.imageFile.path,
-        confidence: widget.analysisResult?.topLabelConfidence,
+        confidence: _topConfidence,
         isShortFormat: isShortFormat,
       );
 

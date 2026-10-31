@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'detection_image_upload_service.dart';
 import 'guest_session_service.dart';
+import '../storage/offline_analysis_storage.dart';
 import '../storage/offline_analysis_storage_model.dart';
 
 class DetectionHistoryFirestoreService {
@@ -27,8 +28,26 @@ class DetectionHistoryFirestoreService {
     required String uid,
     bool includeLegacy = false,
     Source source = Source.serverAndCache,
+    int limit = OfflineAnalysisStorage.historyPageSize,
+    DocumentSnapshot<Map<String, dynamic>>? startAfterDocument,
   }) {
-    return (includeLegacy ? _legacyHistoryRef(uid) : _historyRef(uid))
+    Query<Map<String, dynamic>> query =
+        (includeLegacy ? _legacyHistoryRef(uid) : _historyRef(uid))
+            .limit(limit);
+    if (startAfterDocument != null) {
+      query = query.startAfterDocument(startAfterDocument);
+    }
+    return query.get(GetOptions(source: source));
+  }
+
+  Future<QuerySnapshot<Map<String, dynamic>>> fetchRecentHistory({
+    required String uid,
+    int limit = OfflineAnalysisStorage.historyPageSize,
+    Source source = Source.serverAndCache,
+  }) {
+    return _historyRef(uid)
+        .orderBy('timestamp', descending: true)
+        .limit(limit)
         .get(GetOptions(source: source));
   }
 

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:shimmer/shimmer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/detection_image_upload_service.dart';
@@ -26,10 +27,10 @@ class ResultsSection extends StatefulWidget {
 class ResultsSectionState extends State<ResultsSection> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final Set<int> _selectedResultIds = <int>{};
-  bool _isSelectionMode = false;
   String? _currentUid;
   List<OfflineAnalysisRecord> _results = <OfflineAnalysisRecord>[];
-  final Set<int> _optimisticallyRemovedResultIds = <int>{};
+  DateTime? _expandedHistoryDate;
+  DateTime? _selectionDate;
   bool _isLoadingResults = true;
   bool _isRecoveringCloudHistory = false;
   String? _resultsLoadError;
@@ -39,6 +40,9 @@ class ResultsSectionState extends State<ResultsSection> {
   int _refreshGeneration = 0;
   String? _cloudSyncStartedForUid;
   bool _isResolvingUser = true;
+  bool _hasMoreResults = true;
+  bool _isLoadingAllResults = false;
+  bool _isSyncingCloudHistory = false;
 
   @override
   void initState() {
@@ -49,7 +53,7 @@ class ResultsSectionState extends State<ResultsSection> {
     });
     _storageSubscription = OfflineAnalysisStorage.instance.changes.listen((_) {
       if (!mounted) return;
-      if (_optimisticallyRemovedResultIds.isNotEmpty) return;
+      if (_isSyncingCloudHistory || _isLoadingAllResults) return;
       _refreshResults(force: true);
     });
   }
@@ -67,8 +71,83 @@ class ResultsSectionState extends State<ResultsSection> {
     _refreshResults();
   }
 
-  Future<List<OfflineAnalysisRecord>> _loadLocalResultsForUser(String uid) {
-    return OfflineAnalysisStorage.instance.getByUid(uid: uid);
+  Future<List<OfflineAnalysisRecord>> _loadLocalResultsForUser(
+    String uid, {
+    int? limit = OfflineAnalysisStorage.historyPageSize,
+  }) {
+    return OfflineAnalysisStorage.instance.getByUid(
+      uid: uid,
+      limit: limit,
+    );
+  }
+
+  Future<bool> _loadAllResults() async {
+    final uid = _currentUid;
+    if (uid == null || _isLoadingAllResults || _isLoadingResults) {
+      return false;
+    }
+    if (_isSyncingCloudHistory) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Cloud history is syncing. Try again in a moment.'),
+        ),
+      );
+      return false;
+    }
+
+    if (!mounted) return false;
+    final generation = ++_refreshGeneration;
+    setState(() => _isLoadingAllResults = true);
+    try {
+      final fetchedFromCloud =
+          await OfflineSyncService.instance.fetchAllUserHistoryFromCloud();
+      if (!mounted) return false;
+      if (_currentUid != uid || generation != _refreshGeneration) {
+        setState(() => _isLoadingAllResults = false);
+        return false;
+      }
+      if (!fetchedFromCloud) {
+        setState(() => _isLoadingAllResults = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:
+                Text('An internet connection is required to load history.'),
+          ),
+        );
+        return false;
+      }
+
+      final allResults = await _loadLocalResultsForUser(uid, limit: null);
+      if (!mounted) return false;
+      if (_currentUid != uid || generation != _refreshGeneration) {
+        setState(() => _isLoadingAllResults = false);
+        return false;
+      }
+      final uniqueResults = <int, OfflineAnalysisRecord>{
+        for (final result in allResults) result.id: result,
+      };
+      setState(() {
+        _results = uniqueResults.values.toList(growable: false);
+        _selectedResultIds.removeWhere(
+          (id) => !uniqueResults.containsKey(id),
+        );
+        _hasMoreResults = false;
+        _isLoadingAllResults = false;
+      });
+      return true;
+    } catch (error, stackTrace) {
+      developer.log(
+        'Failed to load all detection history',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (!mounted) return false;
+      setState(() => _isLoadingAllResults = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load all history: $error')),
+      );
+      return false;
+    }
   }
 
   Future<String?> _resolveUserId() async {
@@ -127,8 +206,18 @@ class ResultsSectionState extends State<ResultsSection> {
     if (!mounted) return;
     final hasChangedUser = _currentUid != uid;
     final shouldShowLoading = _results.isEmpty && hasChangedUser;
+    final loadLimit = hasChangedUser || _hasMoreResults
+        ? OfflineAnalysisStorage.historyPageSize
+        : null;
     setState(() {
-      if (hasChangedUser) _results = <OfflineAnalysisRecord>[];
+      if (hasChangedUser) {
+        _results = <OfflineAnalysisRecord>[];
+        _expandedHistoryDate = null;
+        _selectionDate = null;
+        _selectedResultIds.clear();
+      }
+      if (hasChangedUser) _hasMoreResults = true;
+      _isLoadingAllResults = false;
       if (hasChangedUser) {
         _resultsLoadError = null;
         _cloudHistoryError = null;
@@ -138,19 +227,17 @@ class ResultsSectionState extends State<ResultsSection> {
       _isResolvingUser = false;
       _isLoadingResults = shouldShowLoading;
     });
-
     try {
-      final results = await _loadLocalResultsForUser(uid);
+      final results = await _loadLocalResultsForUser(uid, limit: loadLimit);
       if (!mounted || generation != _refreshGeneration) return;
       final uniqueResults = <int, OfflineAnalysisRecord>{
         for (final result in results) result.id: result,
       };
       setState(() {
         _currentUid = uid;
-        _results = uniqueResults.values
-            .where((result) =>
-                !_optimisticallyRemovedResultIds.contains(result.id))
-            .toList(growable: false);
+        _results = uniqueResults.values.toList(growable: false);
+        _hasMoreResults = loadLimit != null;
+        _isLoadingAllResults = false;
         _isLoadingResults = false;
         _resultsLoadError = null;
       });
@@ -159,6 +246,7 @@ class ResultsSectionState extends State<ResultsSection> {
           _cloudSyncStartedForUid != uid) {
         _cloudSyncStartedForUid = uid;
         if (uniqueResults.isEmpty) {
+          if (!mounted) return;
           setState(() => _isRecoveringCloudHistory = true);
         }
         unawaited(_syncCloudHistoryInBackground(uid));
@@ -170,12 +258,17 @@ class ResultsSectionState extends State<ResultsSection> {
         error: error,
       );
       try {
-        await OfflineSyncService.instance.syncUserHistory();
-        final localResults = await _loadLocalResultsForUser(uid);
+        await OfflineSyncService.instance.fetchUserHistoryFromCloud();
+        final localResults = await _loadLocalResultsForUser(
+          uid,
+          limit: loadLimit,
+        );
         if (!mounted || generation != _refreshGeneration) return;
         setState(() {
           _currentUid = uid;
           _results = localResults;
+          _hasMoreResults = loadLimit != null;
+          _isLoadingAllResults = false;
           _isLoadingResults = false;
           _isResolvingUser = false;
           _resultsLoadError = null;
@@ -199,55 +292,24 @@ class ResultsSectionState extends State<ResultsSection> {
   }
 
   Future<void> refreshHistory() async {
-    if (mounted) {
-      setState(() {
-        _resultsLoadError = null;
-        _cloudHistoryError = null;
-        _isLoadingResults = true;
-      });
-    }
-
+    if (!mounted) return;
+    setState(() {
+      _resultsLoadError = null;
+      _cloudHistoryError = null;
+    });
     await _refreshResults(force: true);
     if (!mounted) return;
 
     final uid = _currentUid;
     if (uid == null || GuestSessionService.instance.isGuest) return;
-
-    try {
-      await OfflineSyncService.instance.syncPendingRecords();
-    } catch (error, stackTrace) {
-      developer.log(
-        'History refresh pending-record sync failed',
-        error: error,
-        stackTrace: stackTrace,
-      );
-    }
-    try {
-      await OfflineSyncService.instance.syncUserHistory();
-    } catch (error, stackTrace) {
-      developer.log(
-        '[HISTORY ERROR] Cloud fetch failed: $error',
-        error: error,
-        stackTrace: stackTrace,
-      );
-    } finally {
-      await _refreshResults(force: true);
-      OfflineAnalysisStorage.instance.notifyChanged();
-    }
+    unawaited(_syncCloudHistoryInBackground(uid));
   }
 
   Future<void> _syncCloudHistoryInBackground(String uid) async {
+    if (_isSyncingCloudHistory) return;
+    _isSyncingCloudHistory = true;
     try {
-      await OfflineSyncService.instance.syncPendingRecords();
-    } catch (error, stackTrace) {
-      developer.log(
-        'Background detection sync failed',
-        error: error,
-        stackTrace: stackTrace,
-      );
-    }
-    try {
-      await OfflineSyncService.instance.syncUserHistory();
+      await OfflineSyncService.instance.fetchUserHistoryFromCloud();
     } catch (error, stackTrace) {
       developer.log(
         'Background history recovery failed',
@@ -255,6 +317,7 @@ class ResultsSectionState extends State<ResultsSection> {
         stackTrace: stackTrace,
       );
     } finally {
+      _isSyncingCloudHistory = false;
       if (mounted && FirebaseAuth.instance.currentUser?.uid == uid) {
         await _refreshResults(force: true);
         if (mounted && FirebaseAuth.instance.currentUser?.uid == uid) {
@@ -267,229 +330,203 @@ class ResultsSectionState extends State<ResultsSection> {
     }
   }
 
-  void _toggleSelectionMode() {
-    setState(() {
-      _isSelectionMode = !_isSelectionMode;
-      if (!_isSelectionMode) {
-        _selectedResultIds.clear();
-      }
-    });
-  }
-
-  void _toggleSelectAll(List<OfflineAnalysisRecord> results) {
-    setState(() {
-      if (_selectedResultIds.length == results.length) {
-        _selectedResultIds.clear();
-      } else {
-        _selectedResultIds.addAll(results.map((result) => result.id));
-      }
-    });
-  }
-
-  Future<void> _moveLocalResultsToTrash(List<int> ids) async {
-    if (ids.isEmpty) return;
-
-    if (ids.length == 1) {
-      final id = ids.single;
-      _optimisticallyRemovedResultIds.add(id);
-      ++_refreshGeneration;
-      setState(() {
-        _results =
-            _results.where((result) => result.id != id).toList(growable: false);
-        _selectedResultIds.remove(id);
-      });
-
-      try {
-        await OfflineSyncService.instance.moveRecordsToTrash(ids);
-        if (!mounted) return;
-        setState(() => _optimisticallyRemovedResultIds.remove(id));
-        ++_refreshGeneration;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Result moved to Trash')),
-        );
-      } catch (error) {
-        if (!mounted) return;
-        setState(() => _optimisticallyRemovedResultIds.remove(id));
-        ++_refreshGeneration;
-        await _refreshResults(force: true);
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Failed to move result to Trash: $error'),
-        ));
-      }
-      return;
-    }
-
-    try {
-      await runWithBulkLoadingDialog<void>(
-        context: context,
-        message: ids.length == 1
-            ? 'Moving result to Trash...'
-            : 'Moving ${ids.length} results to Trash...',
-        operation: () => OfflineSyncService.instance.moveRecordsToTrash(ids),
-        refresh: () => _refreshResults(force: true),
-      );
-      if (!mounted) return;
-      setState(() {
-        final selectedIds = ids.toSet();
-        _results = _results
-            .where((result) => !selectedIds.contains(result.id))
-            .toList(growable: false);
-        _selectedResultIds.clear();
-        _isSelectionMode = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ids.length == 1
-                ? 'Result moved to Trash'
-                : 'Selected results moved to Trash',
+  Widget _buildEmptyHistoryList(
+    String message, {
+    TextStyle? style,
+    Key? key,
+    bool showLoadAll = false,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) => ListView.builder(
+        key: key,
+        physics: const AlwaysScrollableScrollPhysics(),
+        cacheExtent: 500.0,
+        itemCount: 1,
+        itemBuilder: (_, __) => SizedBox(
+          height: constraints.maxHeight,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(message, style: style),
+                if (showLoadAll) ...[
+                  const SizedBox(height: 12),
+                  if (_isLoadingAllResults) ...[
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 8),
+                    const Text('Loading complete history...'),
+                  ],
+                  TextButton.icon(
+                    onPressed: _isLoadingAllResults ? null : _loadAllResults,
+                    icon: const Icon(Icons.cloud_download_outlined),
+                    label: const Text('Load complete history'),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Failed to move result to Trash: $error'),
-      ));
-    }
-  }
-
-  Future<void> _confirmAndDeleteLocalResults(List<int> ids) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final isPlural = ids.length > 1;
-        return AlertDialog(
-          title: const Text('Move to Trash'),
-          content: Text(
-            isPlural
-                ? 'Are you sure you want to move ${ids.length} selected results to Trash?'
-                : 'Are you sure you want to move this result to Trash?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('No'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Yes'),
-            ),
-          ],
-        );
-      },
+      ),
     );
-
-    if (confirmed == true) {
-      await _moveLocalResultsToTrash(ids);
-    }
   }
 
   Widget _buildLocalFallbackResults(String uid) {
     final colorScheme = Theme.of(context).colorScheme;
     final localResults = _results;
 
-    if ((_isLoadingResults ||
-            _isRecoveringCloudHistory ||
-            _optimisticallyRemovedResultIds.isNotEmpty) &&
+    if ((_isLoadingResults || _isRecoveringCloudHistory) &&
         localResults.isEmpty) {
-      return const Column(
-        children: [
-          HistoryItemSkeleton(),
-          HistoryItemSkeleton(),
-          HistoryItemSkeleton(),
-          HistoryItemSkeleton(),
-          HistoryItemSkeleton(),
-        ],
+      return AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: ListView.builder(
+          key: const ValueKey<String>('history-loading'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          cacheExtent: 500.0,
+          itemCount: 5,
+          itemBuilder: (_, __) => const HistorySkeletonCard(),
+        ),
       );
     }
 
     if (localResults.isEmpty) {
-      final emptyMessage =
-          _resultsLoadError ?? _cloudHistoryError ?? 'No results yet';
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        child: Center(
-          child: Text(
-            emptyMessage,
-            style: TextStyle(
-              color: colorScheme.onSurfaceVariant,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
+      return AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: _buildEmptyHistoryList(
+          _resultsLoadError ?? _cloudHistoryError ?? 'No history records yet',
+          key: const ValueKey<String>('history-empty'),
+          style: TextStyle(
+            color: colorScheme.onSurfaceVariant,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
           ),
+          showLoadAll: true,
         ),
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Detection History',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
-                      ),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () => _toggleSelectionMode(),
-                icon: Icon(
-                  _isSelectionMode ? Icons.close : Icons.checklist_outlined,
-                  size: 18,
-                ),
-                label: Text(_isSelectionMode ? 'Cancel' : 'Select to delete'),
-              ),
-            ],
-          ),
-        ),
-        if (_isSelectionMode)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: Row(
-              children: [
-                Row(
+    final entries = _buildGroupedHistoryEntries(localResults);
+    const footerRowCount = 1;
+    return ListView.builder(
+      key: const ValueKey<String>('history-loaded'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      cacheExtent: 500.0,
+      itemCount: entries.length + footerRowCount,
+      itemBuilder: (context, index) {
+        if (index < entries.length) {
+          final entry = entries[index];
+          if (entry.isDateHeader) {
+            final date = entry.date!;
+            final isExpanded = _expandedHistoryDate == date;
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
                   children: [
-                    Checkbox(
-                      value: localResults.isNotEmpty &&
-                          _selectedResultIds.length == localResults.length,
-                      onChanged: (_) => _toggleSelectAll(localResults),
+                    ListTile(
+                      key: ValueKey<DateTime>(date),
+                      title: Text(
+                        _formatDateHeader(date),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.onSurface,
+                                ),
+                      ),
+                      subtitle: Text(
+                        isExpanded
+                            ? "Tap to hide this date's results"
+                            : "Tap to view this date's results",
+                      ),
+                      trailing: Icon(
+                        isExpanded ? Icons.expand_less : Icons.expand_more,
+                      ),
+                      onTap: () {
+                        setState(() {
+                          _selectionDate = null;
+                          _selectedResultIds.clear();
+                          _expandedHistoryDate = isExpanded ? null : date;
+                        });
+                      },
                     ),
-                    const Text('Select all'),
                   ],
                 ),
-                const Spacer(),
-                IconButton(
-                  tooltip: 'Delete selected',
-                  onPressed: _selectedResultIds.isEmpty
-                      ? null
-                      : () => _confirmAndDeleteLocalResults(
-                            _selectedResultIds.toList(),
-                          ),
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    color: Colors.red,
-                    size: 20,
+              ),
+            );
+          }
+          if (entry.isDateActions) {
+            final date = entry.date!;
+            final dateResults = entry.records!;
+            final isSelectionMode = _selectionDate == date;
+            final selectedIds = dateResults
+                .where((result) => _selectedResultIds.contains(result.id))
+                .map((result) => result.id)
+                .toList(growable: false);
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                runSpacing: 4,
+                children: [
+                  if (isSelectionMode) ...[
+                    TextButton.icon(
+                      onPressed: () => _exitDateSelection(dateResults),
+                      icon: const Icon(Icons.close),
+                      label: const Text('Cancel'),
+                    ),
+                    if (selectedIds.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: () => _confirmAndMoveToTrash(selectedIds),
+                        icon: const Icon(Icons.delete_outline),
+                        label: Text('Delete selected (${selectedIds.length})'),
+                      ),
+                  ] else
+                    TextButton.icon(
+                      onPressed: () => _enterDateSelection(date),
+                      icon: const Icon(Icons.checklist),
+                      label: const Text('Select to delete'),
+                    ),
+                ],
+              ),
+            );
+          }
+          return _buildHistoryCard(
+            entry.record!,
+            colorScheme,
+            showSelection: _selectionDate == entry.date,
+          );
+        }
+
+        if (index == entries.length) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_isLoadingAllResults) ...[
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 8),
+                    const Text('Loading complete history...'),
+                  ],
+                  TextButton.icon(
+                    onPressed: _isLoadingAllResults ? null : _loadAllResults,
+                    icon: const Icon(Icons.cloud_download_outlined),
+                    label: const Text('Load complete history'),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ..._buildGroupedHistoryRows(localResults, colorScheme),
-      ],
+          );
+        }
+
+        return const SizedBox.shrink();
+      },
     );
   }
 
-  List<Widget> _buildGroupedHistoryRows(
+  List<_HistoryListEntry> _buildGroupedHistoryEntries(
     List<OfflineAnalysisRecord> records,
-    ColorScheme colorScheme,
   ) {
     final groupedRecords = <DateTime, List<OfflineAnalysisRecord>>{};
     for (final record in records) {
@@ -502,29 +539,92 @@ class ResultsSectionState extends State<ResultsSection> {
 
     final dates = groupedRecords.keys.toList()
       ..sort((first, second) => second.compareTo(first));
-    final rows = <Widget>[];
+    final returnEntries = <_HistoryListEntry>[];
     for (final date in dates) {
-      final recordsForDate = groupedRecords[date]!
-        ..sort(
-            (first, second) => second.createdAtMs.compareTo(first.createdAtMs));
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-          child: Text(
-            _formatDateHeader(date),
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: colorScheme.onSurface,
-                ),
+      final recordsForDate = groupedRecords[date]!;
+      returnEntries.add(_HistoryListEntry.date(date, recordsForDate));
+      if (_expandedHistoryDate == date) {
+        returnEntries.add(_HistoryListEntry.dateActions(date, recordsForDate));
+        returnEntries.addAll(
+          recordsForDate.map(
+            (record) => _HistoryListEntry.record(record, date),
+          ),
+        );
+      }
+    }
+    return returnEntries;
+  }
+
+  void _enterDateSelection(DateTime date) {
+    setState(() {
+      _selectionDate = date;
+      _selectedResultIds.clear();
+    });
+  }
+
+  void _exitDateSelection(List<OfflineAnalysisRecord> dateResults) {
+    final dateIds = dateResults.map((result) => result.id).toSet();
+    setState(() {
+      _selectionDate = null;
+      _selectedResultIds.removeAll(dateIds);
+    });
+  }
+
+  Future<void> _confirmAndMoveToTrash(List<int> ids) async {
+    if (ids.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Move to Trash'),
+        content: Text(
+          ids.length == 1
+              ? 'Move this result to Trash?'
+              : 'Move ${ids.length} selected results to Trash?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Move to Trash'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await runWithBulkLoadingDialog<void>(
+        context: context,
+        message: ids.length == 1
+            ? 'Moving result to Trash...'
+            : 'Moving ${ids.length} results to Trash...',
+        operation: () => OfflineSyncService.instance.moveRecordsToTrash(ids),
+        refresh: () => _refreshResults(force: true),
+      );
+      if (!mounted) return;
+      setState(() {
+        _selectedResultIds.removeAll(ids);
+        if (_selectedResultIds.isEmpty) _selectionDate = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ids.length == 1
+                ? 'Result moved to Trash'
+                : 'Selected results moved to Trash',
           ),
         ),
       );
-      rows.addAll(recordsForDate.map((record) => _buildHistoryCard(
-            record,
-            colorScheme,
-          )));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to move results to Trash: $error')),
+      );
     }
-    return rows;
   }
 
   String _formatDateHeader(DateTime date) {
@@ -550,18 +650,14 @@ class ResultsSectionState extends State<ResultsSection> {
     return '${months[date.month - 1]} ${date.day}, ${date.year}';
   }
 
-  Widget _buildHistoryCard(
-    OfflineAnalysisRecord item,
-    ColorScheme colorScheme,
-  ) {
+  Widget _buildHistoryCard(OfflineAnalysisRecord item, ColorScheme colorScheme,
+      {required bool showSelection}) {
     final diseaseName = item.diseaseName;
     final displayDiseaseName =
         AnalysisResultViewModel.formatDiseaseName(diseaseName);
     final formattedDate = _formatDateTime(
       DateTime.fromMillisecondsSinceEpoch(item.createdAtMs),
     );
-    final isSelected = _selectedResultIds.contains(item.id);
-
     return Padding(
       key: ValueKey<int>(item.id),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
@@ -570,21 +666,14 @@ class ResultsSectionState extends State<ResultsSection> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
+            horizontal: 12,
             vertical: 12,
           ),
           onTap: () {
-            if (_isSelectionMode) {
-              setState(() {
-                if (isSelected) {
-                  _selectedResultIds.remove(item.id);
-                } else {
-                  _selectedResultIds.add(item.id);
-                }
-              });
+            if (showSelection) {
+              _toggleResultSelection(item.id);
               return;
             }
-
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => AnalysisDescriptionPage(
@@ -601,27 +690,24 @@ class ResultsSectionState extends State<ResultsSection> {
               ),
             );
           },
-          leading: _isSelectionMode
-              ? Checkbox(
-                  value: isSelected,
-                  onChanged: (_) {
-                    setState(() {
-                      if (isSelected) {
-                        _selectedResultIds.remove(item.id);
-                      } else {
-                        _selectedResultIds.add(item.id);
-                      }
-                    });
-                  },
-                )
-              : ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(
-                    width: 50,
-                    height: 50,
-                    child: _buildResultThumbnail(item),
-                  ),
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showSelection)
+                Checkbox(
+                  value: _selectedResultIds.contains(item.id),
+                  onChanged: (_) => _toggleResultSelection(item.id),
                 ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 50,
+                  height: 50,
+                  child: _buildResultThumbnail(item),
+                ),
+              ),
+            ],
+          ),
           title: Text(
             '$displayDiseaseName — ${(item.confidence * 100).round()}%',
             style: TextStyle(
@@ -658,15 +744,15 @@ class ResultsSectionState extends State<ResultsSection> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildSyncStatusIndicator(item),
-              if (!_isSelectionMode)
-                IconButton(
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    color: Colors.red,
-                    size: 20,
-                  ),
-                  onPressed: () => _confirmAndDeleteLocalResults([item.id]),
+              IconButton(
+                tooltip: 'Move result to Trash',
+                onPressed: () => _confirmAndMoveToTrash([item.id]),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.red,
+                  size: 20,
                 ),
+              ),
             ],
           ),
         ),
@@ -681,6 +767,8 @@ class ResultsSectionState extends State<ResultsSection> {
       imageBase64: record.imageBase64,
       syncStatus: record.syncStatus,
       height: 50,
+      cacheWidth: 150,
+      cacheHeight: 150,
       loadingIndicatorSize: 20,
       gaplessPlayback: true,
     );
@@ -694,6 +782,14 @@ class ResultsSectionState extends State<ResultsSection> {
     } on FileSystemException {
       return false;
     }
+  }
+
+  void _toggleResultSelection(int id) {
+    setState(() {
+      if (!_selectedResultIds.add(id)) {
+        _selectedResultIds.remove(id);
+      }
+    });
   }
 
   Widget _buildSyncStatusIndicator(OfflineAnalysisRecord record) {
@@ -744,87 +840,95 @@ class ResultsSectionState extends State<ResultsSection> {
     final uid = _auth.currentUser?.uid ?? _currentUid;
     if (uid == null) {
       if (_isResolvingUser || _isLoadingResults) {
-        return const Padding(
-          padding: EdgeInsets.symmetric(vertical: 28),
-          child: Center(child: CircularProgressIndicator()),
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          child: ListView.builder(
+            key: const ValueKey<String>('history-user-loading'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            cacheExtent: 500.0,
+            itemCount: 5,
+            itemBuilder: (_, __) => const HistorySkeletonCard(),
+          ),
         );
       }
-      return const SizedBox.shrink();
+      return AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: _buildEmptyHistoryList(
+          'No history records yet',
+          key: const ValueKey<String>('history-no-user'),
+        ),
+      );
     }
 
     return _buildLocalFallbackResults(uid);
   }
 }
 
-class HistoryItemSkeleton extends StatefulWidget {
-  const HistoryItemSkeleton({super.key});
+class _HistoryListEntry {
+  const _HistoryListEntry.date(this.date, this.records)
+      : record = null,
+        isDateHeader = true,
+        isDateActions = false;
+  const _HistoryListEntry.record(this.record, this.date)
+      : records = null,
+        isDateHeader = false,
+        isDateActions = false;
+  const _HistoryListEntry.dateActions(this.date, this.records)
+      : record = null,
+        isDateHeader = false,
+        isDateActions = true;
 
-  @override
-  State<HistoryItemSkeleton> createState() => _HistoryItemSkeletonState();
+  final DateTime? date;
+  final OfflineAnalysisRecord? record;
+  final List<OfflineAnalysisRecord>? records;
+  final bool isDateHeader;
+  final bool isDateActions;
 }
 
-class _HistoryItemSkeletonState extends State<HistoryItemSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class HistorySkeletonCard extends StatelessWidget {
+  const HistorySkeletonCard({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = Theme.of(context).colorScheme.surfaceContainerHighest;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
       child: Card(
         elevation: 1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              _SkeletonShape(
-                controller: _controller,
-                color: baseColor,
-                width: 50,
-                height: 50,
-                radius: 8,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SkeletonShape(
-                      controller: _controller,
-                      color: baseColor,
-                      width: 156,
-                      height: 14,
-                    ),
-                    const SizedBox(height: 10),
-                    _SkeletonShape(
-                      controller: _controller,
-                      color: baseColor,
-                      width: 94,
-                      height: 11,
-                    ),
-                  ],
+        child: Shimmer.fromColors(
+          baseColor: Colors.grey[850]!,
+          highlightColor: Colors.grey[700]!,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                _SkeletonShape(width: 50, height: 50, radius: 8),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      _SkeletonShape(width: 156, height: 14),
+                      SizedBox(height: 10),
+                      _SkeletonShape(width: 94, height: 11),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              _SkeletonShape(
-                controller: _controller,
-                color: baseColor,
-                width: 46,
-                height: 26,
-                radius: 16,
-              ),
-            ],
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 76,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: const [
+                      _SkeletonShape(width: 20, height: 20, radius: 10),
+                      SizedBox(width: 8),
+                      _SkeletonShape(width: 24, height: 24, radius: 12),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -834,35 +938,24 @@ class _HistoryItemSkeletonState extends State<HistoryItemSkeleton>
 
 class _SkeletonShape extends StatelessWidget {
   const _SkeletonShape({
-    required this.controller,
-    required this.color,
     required this.width,
     required this.height,
     this.radius = 4,
   });
 
-  final AnimationController controller;
-  final Color color;
   final double width;
   final double height;
   final double radius;
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, child) => Opacity(
-        opacity: 0.45 + (controller.value * 0.4),
-        child: child,
-      ),
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(radius),
-          ),
+    return SizedBox(
+      width: width,
+      height: height,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(radius),
         ),
       ),
     );

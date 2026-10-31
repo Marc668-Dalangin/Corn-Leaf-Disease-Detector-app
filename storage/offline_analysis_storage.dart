@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -15,6 +16,7 @@ class OfflineAnalysisStorage {
   OfflineAnalysisStorage._();
 
   static final OfflineAnalysisStorage instance = OfflineAnalysisStorage._();
+  static const int historyPageSize = 15;
 
   static const _oldDirName = 'offline';
   static const _oldDbFileName = 'offline_analysis.json';
@@ -67,49 +69,16 @@ class OfflineAnalysisStorage {
   Future<List<OfflineAnalysisRecord>> _readAll() async {
     final file = await _ensureDbFile();
     final content = await file.readAsString();
-    final trimmed = content.trim();
-    if (trimmed.isEmpty) return <OfflineAnalysisRecord>[];
-
-    final List<dynamic> decoded;
-    try {
-      final value = jsonDecode(trimmed);
-      if (value is! List) {
-        throw const FormatException('Local detection history is not a list.');
-      }
-      decoded = value;
-    } catch (error, stackTrace) {
-      developer.log(
-        'Local detection history cache is malformed; keeping it untouched',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      return <OfflineAnalysisRecord>[];
-    }
-
-    final records = <OfflineAnalysisRecord>[];
-    for (final value in decoded) {
-      try {
-        if (value is! Map<String, dynamic>) {
-          throw const FormatException(
-              'Local detection history entry is not a map.');
-        }
-        records.add(OfflineAnalysisRecord.fromJson(value));
-      } catch (error, stackTrace) {
-        developer.log(
-          'Skipping malformed local detection history entry',
-          error: error,
-          stackTrace: stackTrace,
-        );
-      }
-    }
-    return records;
+    return Isolate.run(() => _decodeOfflineAnalysisRecords(content));
   }
 
   Future<void> _writeAll(List<OfflineAnalysisRecord> records) async {
     if (GuestSessionService.instance.isGuest) return;
 
     final file = await _ensureDbFile();
-    final encoded = jsonEncode(records.map((r) => r.toJson()).toList());
+    final encoded = await Isolate.run(
+      () => _encodeOfflineAnalysisRecords(records),
+    );
     await file.writeAsString(encoded);
     notifyChanged();
   }
@@ -155,16 +124,22 @@ class OfflineAnalysisStorage {
     ).join();
   }
 
-  Future<List<OfflineAnalysisRecord>> getByUid({required String uid}) async {
-    final records = await _readAll();
-    final filtered = records
-        .where((r) =>
-            r.uid == uid &&
-            r.status != 'deleted' &&
-            r.status != 'pending_delete')
-        .toList();
-    filtered.sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
-    return filtered;
+  Future<List<OfflineAnalysisRecord>> getByUid({
+    required String uid,
+    int? limit,
+    int offset = 0,
+  }) async {
+    if (limit != null && limit <= 0) return <OfflineAnalysisRecord>[];
+    final file = await _ensureDbFile();
+    final content = await file.readAsString();
+    return Isolate.run(
+      () => _decodeOfflineAnalysisPage(
+        content,
+        uid: uid,
+        limit: limit,
+        offset: offset,
+      ),
+    );
   }
 
   Future<List<OfflineAnalysisRecord>> getTrashByUid(
@@ -344,6 +319,45 @@ class OfflineAnalysisStorage {
     String firestoreCollection = 'detections',
   }) async {
     final records = await _readAll();
+    if (_applyRemoteHistoryUpdateToRecords(
+      records,
+      uid: uid,
+      docId: docId,
+      data: data,
+      firestoreCollection: firestoreCollection,
+    )) {
+      await _writeAll(records);
+    }
+  }
+
+  Future<void> applyRemoteHistoryUpdates({
+    required String uid,
+    required List<RemoteHistoryDocument> documents,
+  }) async {
+    if (documents.isEmpty) return;
+
+    final records = await _readAll();
+    var changed = false;
+    for (final document in documents) {
+      changed = _applyRemoteHistoryUpdateToRecords(
+            records,
+            uid: uid,
+            docId: document.docId,
+            data: document.data,
+            firestoreCollection: document.firestoreCollection,
+          ) ||
+          changed;
+    }
+    if (changed) await _writeAll(records);
+  }
+
+  bool _applyRemoteHistoryUpdateToRecords(
+    List<OfflineAnalysisRecord> records, {
+    required String uid,
+    required String docId,
+    required Map<String, dynamic> data,
+    required String firestoreCollection,
+  }) {
     final remoteSyncId =
         data['syncId'] is String ? data['syncId'] as String : null;
     final remoteLocalRecordId = data['localRecordId'];
@@ -365,7 +379,7 @@ class OfflineAnalysisStorage {
       data['className'],
       data['result'],
     ]);
-    if (diseaseName == null || diseaseName.isEmpty) return;
+    if (diseaseName == null || diseaseName.isEmpty) return false;
 
     final confidenceValue = data['confidence'];
     final confidence =
@@ -412,14 +426,13 @@ class OfflineAnalysisStorage {
         imageUrl: imageUrl,
         imageBase64: imageBase64,
       ));
-      await _writeAll(records);
-      return;
+      return true;
     }
 
     // A local lifecycle operation wins until its matching remote write has
     // been acknowledged. This prevents Firestore's interim server-timestamp
     // snapshot from undoing an offline or just-submitted trash/restore action.
-    if (records[idx].pendingRemoteAction != null) return;
+    if (records[idx].pendingRemoteAction != null) return false;
 
     final currentLocalImagePath = records[idx].localImagePath;
     final hasLocalImage = _hasLocalImageFile(currentLocalImagePath);
@@ -450,7 +463,7 @@ class OfflineAnalysisStorage {
       imageUrl: imageUrl,
       imageBase64: imageBase64,
     );
-    await _writeAll(records);
+    return true;
   }
 
   bool _hasLocalImageFile(String? path) {
@@ -603,4 +616,71 @@ class OfflineAnalysisStorage {
     if (await f.exists()) return f;
     return null;
   }
+}
+
+List<OfflineAnalysisRecord> _decodeOfflineAnalysisRecords(String content) {
+  final trimmed = content.trim();
+  if (trimmed.isEmpty) return <OfflineAnalysisRecord>[];
+
+  final List<dynamic> decoded;
+  try {
+    final value = jsonDecode(trimmed);
+    if (value is! List) {
+      throw const FormatException('Local detection history is not a list.');
+    }
+    decoded = value;
+  } catch (error, stackTrace) {
+    developer.log(
+      'Local detection history cache is malformed; keeping it untouched',
+      error: error,
+      stackTrace: stackTrace,
+    );
+    return <OfflineAnalysisRecord>[];
+  }
+
+  final records = <OfflineAnalysisRecord>[];
+  for (final value in decoded) {
+    try {
+      if (value is! Map<String, dynamic>) {
+        throw const FormatException(
+          'Local detection history entry is not a map.',
+        );
+      }
+      records.add(OfflineAnalysisRecord.fromJson(value));
+    } catch (error, stackTrace) {
+      developer.log(
+        'Skipping malformed local detection history entry',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+  return records;
+}
+
+List<OfflineAnalysisRecord> _decodeOfflineAnalysisPage(
+  String content, {
+  required String uid,
+  required int? limit,
+  required int offset,
+}) {
+  final filtered = _decodeOfflineAnalysisRecords(content)
+      .where((record) =>
+          record.uid == uid &&
+          record.status != 'deleted' &&
+          record.status != 'pending_delete')
+      .toList()
+    ..sort((first, second) {
+      final byCreatedAt = second.createdAtMs.compareTo(first.createdAtMs);
+      return byCreatedAt != 0 ? byCreatedAt : second.id.compareTo(first.id);
+    });
+  if (limit != null && limit <= 0) return <OfflineAnalysisRecord>[];
+  return filtered
+      .skip(math.max(0, offset))
+      .take(limit ?? filtered.length)
+      .toList(growable: false);
+}
+
+String _encodeOfflineAnalysisRecords(List<OfflineAnalysisRecord> records) {
+  return jsonEncode(records.map((record) => record.toJson()).toList());
 }

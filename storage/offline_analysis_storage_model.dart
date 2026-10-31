@@ -1,5 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+class RemoteHistoryDocument {
+  const RemoteHistoryDocument({
+    required this.docId,
+    required this.data,
+    this.firestoreCollection = 'detections',
+  });
+
+  final String docId;
+  final Map<String, dynamic> data;
+  final String firestoreCollection;
+}
+
 class OfflineAnalysisRecord {
   OfflineAnalysisRecord({
     required this.id,

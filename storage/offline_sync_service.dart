@@ -431,24 +431,33 @@ class OfflineSyncService {
       final cloudDocumentKeys = <String>{};
       final cloudSyncIds = <String>{};
       for (final collection in <String>['detections', 'detection_history']) {
-        final snapshot =
-            await DetectionHistoryFirestoreService.instance.fetchHistory(
-          uid: user.uid,
-          includeLegacy: collection == 'detection_history',
-        );
-        for (final document in snapshot.docs) {
-          final documentData = document.data();
-          cloudDocumentKeys.add('$collection/${document.id}');
-          final remoteSyncId = documentData['syncId'];
-          if (remoteSyncId is String && remoteSyncId.isNotEmpty) {
-            cloudSyncIds.add(remoteSyncId);
-          }
-          await _applyRemoteHistoryDocument(
+        DocumentSnapshot<Map<String, dynamic>>? cursor;
+        while (true) {
+          final snapshot =
+              await DetectionHistoryFirestoreService.instance.fetchHistory(
             uid: user.uid,
-            docId: document.id,
-            data: documentData,
-            firestoreCollection: collection,
+            includeLegacy: collection == 'detection_history',
+            limit: OfflineAnalysisStorage.historyPageSize,
+            startAfterDocument: cursor,
           );
+          for (final document in snapshot.docs) {
+            final documentData = document.data();
+            cloudDocumentKeys.add('$collection/${document.id}');
+            final remoteSyncId = documentData['syncId'];
+            if (remoteSyncId is String && remoteSyncId.isNotEmpty) {
+              cloudSyncIds.add(remoteSyncId);
+            }
+            await _applyRemoteHistoryDocument(
+              uid: user.uid,
+              docId: document.id,
+              data: documentData,
+              firestoreCollection: collection,
+            );
+          }
+          if (snapshot.docs.length < OfflineAnalysisStorage.historyPageSize) {
+            break;
+          }
+          cursor = snapshot.docs.last;
         }
       }
       await OfflineAnalysisStorage.instance.reconcileCloudRecords(
@@ -482,8 +491,11 @@ class OfflineSyncService {
         return;
       }
 
-      final snapshot = await DetectionHistoryFirestoreService.instance
-          .fetchHistory(uid: user.uid);
+      final snapshot =
+          await DetectionHistoryFirestoreService.instance.fetchRecentHistory(
+        uid: user.uid,
+        limit: OfflineAnalysisStorage.historyPageSize,
+      );
       for (final document in snapshot.docs) {
         final documentData = document.data();
         await _applyRemoteHistoryDocument(
@@ -499,6 +511,56 @@ class OfflineSyncService {
         error: error,
         stackTrace: stackTrace,
       );
+    } finally {
+      OfflineAnalysisStorage.instance.notifyChanged();
+    }
+  }
+
+  Future<bool> fetchAllUserHistoryFromCloud() async {
+    if (GuestSessionService.instance.isGuest) return false;
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.uid.isEmpty) return false;
+
+    try {
+      if (!await hasInternetAccess()) return false;
+
+      for (final collection in <String>['detections', 'detection_history']) {
+        DocumentSnapshot<Map<String, dynamic>>? cursor;
+        while (true) {
+          final snapshot =
+              await DetectionHistoryFirestoreService.instance.fetchHistory(
+            uid: user.uid,
+            includeLegacy: collection == 'detection_history',
+            limit: OfflineAnalysisStorage.historyPageSize,
+            startAfterDocument: cursor,
+          );
+          await OfflineAnalysisStorage.instance.applyRemoteHistoryUpdates(
+            uid: user.uid,
+            documents: snapshot.docs
+                .map(
+                  (document) => RemoteHistoryDocument(
+                    docId: document.id,
+                    data: document.data(),
+                    firestoreCollection: collection,
+                  ),
+                )
+                .toList(growable: false),
+          );
+          if (snapshot.docs.length < OfflineAnalysisStorage.historyPageSize) {
+            break;
+          }
+          cursor = snapshot.docs.last;
+        }
+      }
+      return true;
+    } catch (error, stackTrace) {
+      developer.log(
+        'Failed to load all detection history from cloud',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      rethrow;
     } finally {
       OfflineAnalysisStorage.instance.notifyChanged();
     }
