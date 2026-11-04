@@ -23,6 +23,7 @@ class OfflineAnalysisStorage {
 
   File? _dbFile;
   Future<File>? _dbInitFuture;
+  Future<void> _mutationQueue = Future<void>.value();
   final StreamController<void> _changesController =
       StreamController<void>.broadcast();
 
@@ -83,37 +84,55 @@ class OfflineAnalysisStorage {
     notifyChanged();
   }
 
+  Future<T> _serializeMutation<T>(Future<T> Function() mutation) async {
+    final previousMutation = _mutationQueue;
+    final completed = Completer<void>();
+    _mutationQueue = completed.future;
+    await previousMutation;
+    try {
+      return await mutation();
+    } finally {
+      completed.complete();
+    }
+  }
+
   Future<int> insertPending({
     required String uid,
     required String diseaseName,
     required double confidence,
     required String localImagePath,
+    String? secondaryDiseaseName,
+    double? secondaryConfidence,
     List<String> symptoms = const <String>[],
     List<String> recommendations = const <String>[],
   }) async {
-    if (GuestSessionService.instance.isGuest) return -1;
+    return _serializeMutation(() async {
+      if (GuestSessionService.instance.isGuest) return -1;
 
-    final records = await _readAll();
-    final nextId =
-        (records.map((e) => e.id).fold<int>(0, (a, b) => b > a ? b : a)) + 1;
+      final records = await _readAll();
+      final nextId =
+          (records.map((e) => e.id).fold<int>(0, (a, b) => b > a ? b : a)) + 1;
 
-    final rec = OfflineAnalysisRecord(
-      id: nextId,
-      uid: uid,
-      diseaseName: diseaseName,
-      confidence: confidence,
-      localImagePath: localImagePath,
-      symptoms: symptoms,
-      recommendations: recommendations,
-      status: 'pending',
-      createdAtMs: DateTime.now().millisecondsSinceEpoch,
-      syncId: _newSyncId(),
-      syncStatus: 'pending',
-    );
+      final rec = OfflineAnalysisRecord(
+        id: nextId,
+        uid: uid,
+        diseaseName: diseaseName,
+        confidence: confidence,
+        secondaryDiseaseName: secondaryDiseaseName,
+        secondaryConfidence: secondaryConfidence,
+        localImagePath: localImagePath,
+        symptoms: symptoms,
+        recommendations: recommendations,
+        status: 'pending',
+        createdAtMs: DateTime.now().millisecondsSinceEpoch,
+        syncId: _newSyncId(),
+        syncStatus: 'pending',
+      );
 
-    records.insert(0, rec);
-    await _writeAll(records);
-    return nextId;
+      records.insert(0, rec);
+      await _writeAll(records);
+      return nextId;
+    });
   }
 
   String _newSyncId() {
@@ -173,116 +192,135 @@ class OfflineAnalysisStorage {
   }
 
   Future<void> markSynced(int id) async {
-    final records = await _readAll();
-    final idx = records.indexWhere((r) => r.id == id);
-    if (idx == -1) return;
-    records[idx] = records[idx].copyWith(status: 'synced', errorMessage: null);
-    await _writeAll(records);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final idx = records.indexWhere((r) => r.id == id);
+      if (idx == -1) return;
+      records[idx] =
+          records[idx].copyWith(status: 'synced', errorMessage: null);
+      await _writeAll(records);
+    });
   }
 
   Future<void> markFailed(int id, String message) async {
-    final records = await _readAll();
-    final idx = records.indexWhere((r) => r.id == id);
-    if (idx == -1) return;
-    records[idx] =
-        records[idx].copyWith(status: 'failed', errorMessage: message);
-    await _writeAll(records);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final idx = records.indexWhere((r) => r.id == id);
+      if (idx == -1) return;
+      records[idx] =
+          records[idx].copyWith(status: 'failed', errorMessage: message);
+      await _writeAll(records);
+    });
   }
 
   Future<void> moveToTrash(int id) async {
-    final records = await _readAll();
-    final idx = records.indexWhere((r) => r.id == id);
-    if (idx == -1) return;
-    records[idx] = records[idx].copyWith(
-      status: 'deleted',
-      pendingRemoteAction: 'trash',
-    );
-    await _writeAll(records);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final idx = records.indexWhere((r) => r.id == id);
+      if (idx == -1) return;
+      records[idx] = records[idx].copyWith(
+        status: 'deleted',
+        pendingRemoteAction: 'trash',
+      );
+      await _writeAll(records);
+    });
   }
 
   Future<void> moveManyToTrash(List<int> ids) async {
     if (ids.isEmpty) return;
-    final selectedIds = ids.toSet();
-    final records = await _readAll();
-    var changed = false;
-    for (var i = 0; i < records.length; i++) {
-      final record = records[i];
-      if (selectedIds.contains(record.id) &&
-          record.status != 'deleted' &&
-          record.status != 'pending_delete') {
-        records[i] = record.copyWith(
-          status: 'deleted',
-          pendingRemoteAction: 'trash',
-        );
-        changed = true;
+    await _serializeMutation(() async {
+      final selectedIds = ids.toSet();
+      final records = await _readAll();
+      var changed = false;
+      for (var i = 0; i < records.length; i++) {
+        final record = records[i];
+        if (selectedIds.contains(record.id) &&
+            record.status != 'deleted' &&
+            record.status != 'pending_delete') {
+          records[i] = record.copyWith(
+            status: 'deleted',
+            pendingRemoteAction: 'trash',
+          );
+          changed = true;
+        }
       }
-    }
-    if (changed) await _writeAll(records);
+      if (changed) await _writeAll(records);
+    });
   }
 
   Future<void> restore(int id) async {
-    final records = await _readAll();
-    final idx = records.indexWhere((r) => r.id == id);
-    if (idx == -1) return;
-    records[idx] = records[idx].copyWith(
-      status: 'active',
-      pendingRemoteAction: 'restore',
-    );
-    await _writeAll(records);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final idx = records.indexWhere((r) => r.id == id);
+      if (idx == -1) return;
+      records[idx] = records[idx].copyWith(
+        status: 'active',
+        pendingRemoteAction: 'restore',
+      );
+      await _writeAll(records);
+    });
   }
 
   Future<void> restoreMany(List<int> ids) async {
     if (ids.isEmpty) return;
-    final selectedIds = ids.toSet();
-    final records = await _readAll();
-    var changed = false;
-    for (var i = 0; i < records.length; i++) {
-      final record = records[i];
-      if (selectedIds.contains(record.id) && record.status == 'deleted') {
-        records[i] = record.copyWith(
-          status: 'active',
-          pendingRemoteAction: 'restore',
-        );
-        changed = true;
+    await _serializeMutation(() async {
+      final selectedIds = ids.toSet();
+      final records = await _readAll();
+      var changed = false;
+      for (var i = 0; i < records.length; i++) {
+        final record = records[i];
+        if (selectedIds.contains(record.id) && record.status == 'deleted') {
+          records[i] = record.copyWith(
+            status: 'active',
+            pendingRemoteAction: 'restore',
+          );
+          changed = true;
+        }
       }
-    }
-    if (changed) await _writeAll(records);
+      if (changed) await _writeAll(records);
+    });
   }
 
   Future<void> markPendingPermanentDelete(int id) async {
-    final records = await _readAll();
-    final idx = records.indexWhere((r) => r.id == id);
-    if (idx == -1) return;
-    records[idx] = records[idx].copyWith(
-      status: 'pending_delete',
-      pendingRemoteAction: 'delete',
-    );
-    await _writeAll(records);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final idx = records.indexWhere((r) => r.id == id);
+      if (idx == -1) return;
+      records[idx] = records[idx].copyWith(
+        status: 'pending_delete',
+        pendingRemoteAction: 'delete',
+      );
+      await _writeAll(records);
+    });
   }
 
   Future<void> markManyPendingPermanentDelete(List<int> ids) async {
     if (ids.isEmpty) return;
-    final selectedIds = ids.toSet();
-    final records = await _readAll();
-    var changed = false;
-    for (var i = 0; i < records.length; i++) {
-      if (selectedIds.contains(records[i].id)) {
-        records[i] = records[i].copyWith(
-          status: 'pending_delete',
-          pendingRemoteAction: 'delete',
-        );
-        changed = true;
+    await _serializeMutation(() async {
+      final selectedIds = ids.toSet();
+      final records = await _readAll();
+      var changed = false;
+      for (var i = 0; i < records.length; i++) {
+        if (selectedIds.contains(records[i].id)) {
+          records[i] = records[i].copyWith(
+            status: 'pending_delete',
+            pendingRemoteAction: 'delete',
+          );
+          changed = true;
+        }
       }
-    }
-    if (changed) await _writeAll(records);
+      if (changed) await _writeAll(records);
+    });
   }
 
   Future<void> clearPendingRemoteAction(int id) async {
-    final records = await _readAll();
-    final idx = records.indexWhere((r) => r.id == id);
-    if (idx == -1) return;
-    records[idx] = records[idx].copyWith(pendingRemoteAction: null);
-    await _writeAll(records);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final idx = records.indexWhere((r) => r.id == id);
+      if (idx == -1) return;
+      records[idx] = records[idx].copyWith(pendingRemoteAction: null);
+      await _writeAll(records);
+    });
   }
 
   Future<OfflineAnalysisRecord?> getByFirestoreDocId(String docId) async {
@@ -301,15 +339,17 @@ class OfflineAnalysisStorage {
     required String docId,
     required String firestoreCollection,
   }) async {
-    final records = await _readAll();
-    final updated = records
-        .where((record) =>
-            record.uid != uid ||
-            record.firestoreDocId != docId ||
-            record.firestoreCollection != firestoreCollection)
-        .toList();
-    if (updated.length == records.length) return;
-    await _writeAll(updated);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final updated = records
+          .where((record) =>
+              record.uid != uid ||
+              record.firestoreDocId != docId ||
+              record.firestoreCollection != firestoreCollection)
+          .toList();
+      if (updated.length == records.length) return;
+      await _writeAll(updated);
+    });
   }
 
   Future<void> applyRemoteHistoryUpdate({
@@ -318,16 +358,18 @@ class OfflineAnalysisStorage {
     required Map<String, dynamic> data,
     String firestoreCollection = 'detections',
   }) async {
-    final records = await _readAll();
-    if (_applyRemoteHistoryUpdateToRecords(
-      records,
-      uid: uid,
-      docId: docId,
-      data: data,
-      firestoreCollection: firestoreCollection,
-    )) {
-      await _writeAll(records);
-    }
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      if (_applyRemoteHistoryUpdateToRecords(
+        records,
+        uid: uid,
+        docId: docId,
+        data: data,
+        firestoreCollection: firestoreCollection,
+      )) {
+        await _writeAll(records);
+      }
+    });
   }
 
   Future<void> applyRemoteHistoryUpdates({
@@ -336,19 +378,21 @@ class OfflineAnalysisStorage {
   }) async {
     if (documents.isEmpty) return;
 
-    final records = await _readAll();
-    var changed = false;
-    for (final document in documents) {
-      changed = _applyRemoteHistoryUpdateToRecords(
-            records,
-            uid: uid,
-            docId: document.docId,
-            data: document.data,
-            firestoreCollection: document.firestoreCollection,
-          ) ||
-          changed;
-    }
-    if (changed) await _writeAll(records);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      var changed = false;
+      for (final document in documents) {
+        changed = _applyRemoteHistoryUpdateToRecords(
+              records,
+              uid: uid,
+              docId: document.docId,
+              data: document.data,
+              firestoreCollection: document.firestoreCollection,
+            ) ||
+            changed;
+      }
+      if (changed) await _writeAll(records);
+    });
   }
 
   bool _applyRemoteHistoryUpdateToRecords(
@@ -384,6 +428,16 @@ class OfflineAnalysisStorage {
     final confidenceValue = data['confidence'];
     final confidence =
         confidenceValue is num ? confidenceValue.toDouble() : 0.0;
+    final secondaryDiseaseName = _firstString(<Object?>[
+      data['secondaryDiseaseName'],
+      data['secondaryDiagnosis'],
+    ]);
+    final secondaryConfidenceValue = data['secondaryConfidence'];
+    final secondaryConfidence = secondaryConfidenceValue is num
+        ? secondaryConfidenceValue.toDouble()
+        : secondaryConfidenceValue is String
+            ? double.tryParse(secondaryConfidenceValue)
+            : null;
     final imageUrl = OfflineAnalysisRecord.sanitizeImageUrl(
       data['imageUrl'] ?? (idx == -1 ? null : records[idx].imageUrl),
     );
@@ -414,6 +468,8 @@ class OfflineAnalysisStorage {
         uid: uid,
         diseaseName: diseaseName,
         confidence: confidence,
+        secondaryDiseaseName: secondaryDiseaseName,
+        secondaryConfidence: secondaryConfidence,
         localImagePath: null,
         status: isTrashed ? 'deleted' : 'active',
         createdAtMs: createdAtMs,
@@ -444,6 +500,10 @@ class OfflineAnalysisStorage {
     records[idx] = records[idx].copyWith(
       diseaseName: diseaseName,
       confidence: confidenceValue is num ? confidence : records[idx].confidence,
+      secondaryDiseaseName:
+          secondaryDiseaseName ?? records[idx].secondaryDiseaseName,
+      secondaryConfidence:
+          secondaryConfidence ?? records[idx].secondaryConfidence,
       createdAtMs: timestamp == null ? records[idx].createdAtMs : createdAtMs,
       status: isTrashed ? 'deleted' : 'active',
       firestoreDocId: docId,
@@ -508,20 +568,22 @@ class OfflineAnalysisStorage {
     bool clearImageUrl = false,
     bool clearImageBase64 = false,
   }) async {
-    final records = await _readAll();
-    final idx = records.indexWhere((r) => r.id == id);
-    if (idx == -1) return;
-    records[idx] = records[idx].copyWith(
-      syncStatus: syncStatus,
-      firestoreDocId: firestoreDocId,
-      firestoreCollection: firestoreCollection,
-      imageUrl: imageUrl,
-      imageBase64: imageBase64,
-      clearImageUrl: clearImageUrl,
-      clearImageBase64: clearImageBase64,
-      errorMessage: null,
-    );
-    await _writeAll(records);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final idx = records.indexWhere((r) => r.id == id);
+      if (idx == -1) return;
+      records[idx] = records[idx].copyWith(
+        syncStatus: syncStatus,
+        firestoreDocId: firestoreDocId,
+        firestoreCollection: firestoreCollection,
+        imageUrl: imageUrl,
+        imageBase64: imageBase64,
+        clearImageUrl: clearImageUrl,
+        clearImageBase64: clearImageBase64,
+        errorMessage: null,
+      );
+      await _writeAll(records);
+    });
   }
 
   Future<void> reconcileCloudRecords({
@@ -529,31 +591,35 @@ class OfflineAnalysisStorage {
     required Set<String> cloudDocumentKeys,
     required Set<String> cloudSyncIds,
   }) async {
-    final records = await _readAll();
-    final retainedRecords = records.where((record) {
-      if (record.uid != uid || record.firestoreDocId == null) return true;
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final retainedRecords = records.where((record) {
+        if (record.uid != uid || record.firestoreDocId == null) return true;
 
-      final documentKey =
-          '${record.firestoreCollection}/${record.firestoreDocId}';
-      final cloudDocumentExists = cloudDocumentKeys.contains(documentKey) ||
-          (record.syncId != null && cloudSyncIds.contains(record.syncId));
-      return cloudDocumentExists;
-    }).toList(growable: false);
+        final documentKey =
+            '${record.firestoreCollection}/${record.firestoreDocId}';
+        final cloudDocumentExists = cloudDocumentKeys.contains(documentKey) ||
+            (record.syncId != null && cloudSyncIds.contains(record.syncId));
+        return cloudDocumentExists;
+      }).toList(growable: false);
 
-    if (retainedRecords.length != records.length) {
-      await _writeAll(retainedRecords);
-    }
+      if (retainedRecords.length != records.length) {
+        await _writeAll(retainedRecords);
+      }
+    });
   }
 
   Future<void> updateImageUrl({
     required int id,
     required String imageUrl,
   }) async {
-    final records = await _readAll();
-    final idx = records.indexWhere((record) => record.id == id);
-    if (idx == -1) return;
-    records[idx] = records[idx].copyWith(imageUrl: imageUrl);
-    await _writeAll(records);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final idx = records.indexWhere((record) => record.id == id);
+      if (idx == -1) return;
+      records[idx] = records[idx].copyWith(imageUrl: imageUrl);
+      await _writeAll(records);
+    });
   }
 
   Future<List<OfflineAnalysisRecord>> getAllRecords() async {
@@ -563,9 +629,11 @@ class OfflineAnalysisStorage {
   }
 
   Future<void> delete(int id) async {
-    final records = await _readAll();
-    records.removeWhere((r) => r.id == id);
-    await _writeAll(records);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      records.removeWhere((r) => r.id == id);
+      await _writeAll(records);
+    });
   }
 
   Future<OfflineAnalysisRecord?> getById(int id) async {
@@ -580,10 +648,13 @@ class OfflineAnalysisStorage {
 
   Future<void> deleteMany(List<int> ids) async {
     if (ids.isEmpty) return;
-    final records = await _readAll();
-    final selectedIds = ids.toSet();
-    final updated = records.where((r) => !selectedIds.contains(r.id)).toList();
-    if (updated.length != records.length) await _writeAll(updated);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final selectedIds = ids.toSet();
+      final updated =
+          records.where((r) => !selectedIds.contains(r.id)).toList();
+      if (updated.length != records.length) await _writeAll(updated);
+    });
   }
 
   Future<List<OfflineAnalysisRecord>> getRecordsByIds(List<int> ids) async {
@@ -594,21 +665,29 @@ class OfflineAnalysisStorage {
   }
 
   Future<void> deleteTrashForUid(String uid) async {
-    final records = await _readAll();
-    final filtered =
-        records.where((r) => !(r.uid == uid && r.status == 'deleted')).toList();
-    await _writeAll(filtered);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final filtered = records
+          .where((r) => !(r.uid == uid && r.status == 'deleted'))
+          .toList();
+      await _writeAll(filtered);
+    });
   }
 
   Future<void> deleteSyncedForUid(String uid) async {
-    final records = await _readAll();
-    final filtered =
-        records.where((r) => !(r.uid == uid && r.status == 'synced')).toList();
-    await _writeAll(filtered);
+    await _serializeMutation(() async {
+      final records = await _readAll();
+      final filtered = records
+          .where((r) => !(r.uid == uid && r.status == 'synced'))
+          .toList();
+      await _writeAll(filtered);
+    });
   }
 
   Future<void> clear() async {
-    await _writeAll(<OfflineAnalysisRecord>[]);
+    await _serializeMutation(
+      () => _writeAll(<OfflineAnalysisRecord>[]),
+    );
   }
 
   Future<File?> getLocalImageFile(String path) async {

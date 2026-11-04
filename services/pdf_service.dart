@@ -19,6 +19,8 @@ class PDFService {
     String? imageUrl,
     String? imageBase64,
     double? confidence,
+    String? secondaryDiseaseName,
+    double? secondaryConfidence,
     DateTime? scanDate,
     bool isShortFormat = false,
   }) async {
@@ -42,6 +44,8 @@ class PDFService {
         conditions: content.conditions,
         management: content.management,
         confidence: confidence,
+        secondaryDiseaseName: secondaryDiseaseName,
+        secondaryConfidence: secondaryConfidence,
         generatedAt: now,
         scanDate: scanDate ?? now,
         reportId: reportId,
@@ -79,6 +83,8 @@ class PDFService {
     String? imageUrl,
     String? imageBase64,
     double? confidence,
+    String? secondaryDiseaseName,
+    double? secondaryConfidence,
     DateTime? scanDate,
     bool isShortFormat = false,
   }) async {
@@ -101,6 +107,8 @@ class PDFService {
         conditions: content.conditions,
         management: content.management,
         confidence: confidence,
+        secondaryDiseaseName: secondaryDiseaseName,
+        secondaryConfidence: secondaryConfidence,
         generatedAt: now,
         scanDate: scanDate ?? now,
         reportId: 'CR-${now.millisecondsSinceEpoch}',
@@ -192,6 +200,8 @@ class PDFService {
     required List<String> conditions,
     required List<String> management,
     required double? confidence,
+    required String? secondaryDiseaseName,
+    required double? secondaryConfidence,
     required DateTime generatedAt,
     required DateTime scanDate,
     required String reportId,
@@ -287,6 +297,19 @@ class PDFService {
                         color: PdfColors.green900,
                       ),
                     ),
+                    if (secondaryDiseaseName != null &&
+                        secondaryDiseaseName.trim().isNotEmpty) ...[
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        'Secondary diagnosis: '
+                        '${AnalysisResultViewModel.formatDiseaseName(secondaryDiseaseName)}'
+                        '${secondaryConfidence == null ? '' : ' (${(secondaryConfidence.clamp(0.0, 1.0) * 100).round()}%)'}',
+                        style: const pw.TextStyle(
+                          fontSize: 9,
+                          color: PdfColors.grey800,
+                        ),
+                      ),
+                    ],
                     pw.SizedBox(height: 5),
                     pw.Text(
                       'Scan date: ${dateFormat.format(scanDate)}',

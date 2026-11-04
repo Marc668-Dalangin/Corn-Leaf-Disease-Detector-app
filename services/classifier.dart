@@ -69,6 +69,12 @@ class Classifier {
               'label': result.primaryResult!.label,
               'confidence': result.primaryResult!.confidence,
             },
+      'secondaryResult': result.secondaryResult == null
+          ? null
+          : {
+              'label': result.secondaryResult!.label,
+              'confidence': result.secondaryResult!.confidence,
+            },
     };
   }
 

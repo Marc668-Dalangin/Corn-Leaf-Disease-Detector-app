@@ -18,6 +18,8 @@ class OfflineAnalysisRecord {
     required this.uid,
     required this.diseaseName,
     required this.confidence,
+    this.secondaryDiseaseName,
+    this.secondaryConfidence,
     required this.localImagePath,
     required this.status,
     required this.createdAtMs,
@@ -37,6 +39,8 @@ class OfflineAnalysisRecord {
   final String uid;
   final String diseaseName;
   final double confidence;
+  final String? secondaryDiseaseName;
+  final double? secondaryConfidence;
   final String? localImagePath;
   final String status;
   final int createdAtMs;
@@ -65,6 +69,8 @@ class OfflineAnalysisRecord {
     String? uid,
     String? diseaseName,
     double? confidence,
+    String? secondaryDiseaseName,
+    double? secondaryConfidence,
     String? localImagePath,
     String? status,
     int? createdAtMs,
@@ -87,6 +93,8 @@ class OfflineAnalysisRecord {
       uid: uid ?? this.uid,
       diseaseName: diseaseName ?? this.diseaseName,
       confidence: confidence ?? this.confidence,
+      secondaryDiseaseName: secondaryDiseaseName ?? this.secondaryDiseaseName,
+      secondaryConfidence: secondaryConfidence ?? this.secondaryConfidence,
       localImagePath: clearLocalImagePath
           ? null
           : localImagePath == null || localImagePath.isEmpty
@@ -113,6 +121,8 @@ class OfflineAnalysisRecord {
         'userId': uid,
         'diseaseName': diseaseName,
         'confidence': confidence,
+        'secondaryDiseaseName': secondaryDiseaseName,
+        'secondaryConfidence': secondaryConfidence,
         'localImagePath': localImagePath,
         'status': status,
         'createdAtMs': createdAtMs,
@@ -142,6 +152,8 @@ class OfflineAnalysisRecord {
       uid: uid,
       diseaseName: diseaseName,
       confidence: _parseDouble(json['confidence']) ?? 0.0,
+      secondaryDiseaseName: _stringValue(json['secondaryDiseaseName']),
+      secondaryConfidence: _parseDouble(json['secondaryConfidence']),
       localImagePath: _stringValue(json['localImagePath']),
       status: _stringValue(json['status']) ?? 'active',
       createdAtMs: _parseTimestampMillis(

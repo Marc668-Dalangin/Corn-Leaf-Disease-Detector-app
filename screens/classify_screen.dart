@@ -17,8 +17,10 @@ class _ClassifyScreenState extends State<ClassifyScreen> {
   final Classifier _classifier = Classifier();
   String _status = 'Model not loaded';
   String? _label;
+  String? _secondaryLabel;
   String? _notice;
   double? _score;
+  double? _secondaryScore;
   File? _imageFile;
   bool _isLoading = false;
 
@@ -54,8 +56,10 @@ class _ClassifyScreenState extends State<ClassifyScreen> {
         _status = 'Classifying...';
         _imageFile = imageFile;
         _label = null;
+        _secondaryLabel = null;
         _notice = null;
         _score = null;
+        _secondaryScore = null;
       });
       await Future<void>.delayed(const Duration(milliseconds: 100));
       final res = await _classifier.predictFile(imageFile);
@@ -79,8 +83,11 @@ class _ClassifyScreenState extends State<ClassifyScreen> {
       final primaryResult = res['primaryResult'] as Map<String, dynamic>?;
       final primaryLabel =
           primaryResult?['label'] as String? ?? res['label'] as String?;
+      final secondaryResult = res['secondaryResult'] as Map<String, dynamic>?;
 
       setState(() {
+        _secondaryLabel = secondaryResult?['label'] as String?;
+        _secondaryScore = secondaryResult?['confidence'] as double?;
         final isNonCornLeaf = res['isNonCornLeaf'] as bool? ?? false;
         _notice = res['hasLowConfidenceNotice'] == true
             ? res['message'] as String?
@@ -150,6 +157,18 @@ class _ClassifyScreenState extends State<ClassifyScreen> {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ],
+                    ),
+                  ),
+                ),
+              if (_secondaryLabel != null)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Secondary Diagnosis: '
+                      '${_displayLabel(_secondaryLabel!)} — '
+                      '${((_secondaryScore ?? 0) * 100).round()}%',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
                 ),

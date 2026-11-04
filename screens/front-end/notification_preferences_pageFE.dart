@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../services/daily_reminder_notification_service.dart';
 import '../../storage/app_settings_storage.dart';
 
 class NotificationPreferencesPageFE extends StatefulWidget {
@@ -12,8 +13,9 @@ class NotificationPreferencesPageFE extends StatefulWidget {
 
 class _NotificationPreferencesPageFEState
     extends State<NotificationPreferencesPageFE> {
-  bool _remindWeekly = true;
+  bool _remindDaily = true;
   bool _isLoading = true;
+  bool _isUpdating = false;
 
   @override
   void initState() {
@@ -22,17 +24,41 @@ class _NotificationPreferencesPageFEState
   }
 
   Future<void> _load() async {
-    final value = await AppSettingsStorage.instance.getRemindWeekly();
+    final value = await AppSettingsStorage.instance.getDailyReminder();
     if (!mounted) return;
     setState(() {
-      _remindWeekly = value;
+      _remindDaily = value;
       _isLoading = false;
     });
   }
 
-  Future<void> _setRemindWeekly(bool value) async {
-    setState(() => _remindWeekly = value);
-    await AppSettingsStorage.instance.setRemindWeekly(value);
+  Future<void> _setRemindDaily(bool value) async {
+    setState(() => _isUpdating = true);
+    try {
+      final enabled = await DailyReminderNotificationService.instance
+          .setDailyReminderEnabled(value);
+      if (!mounted) return;
+      if (!enabled) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Notifications are unavailable or not permitted. Check your device notification settings.',
+            ),
+          ),
+        );
+        return;
+      }
+      await AppSettingsStorage.instance.setDailyReminder(value);
+      if (!mounted) return;
+      setState(() => _remindDaily = value);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update the reminder: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _isUpdating = false);
+    }
   }
 
   @override
@@ -47,7 +73,8 @@ class _NotificationPreferencesPageFEState
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final secondaryTextColor =
-        theme.textTheme.bodyMedium?.color?.withOpacity(0.75) ?? Colors.grey;
+        theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.75) ??
+            Colors.grey;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -91,10 +118,10 @@ class _NotificationPreferencesPageFEState
                         Card(
                           elevation: 0.5,
                           child: SwitchListTile(
-                            value: _remindWeekly,
-                            onChanged: _setRemindWeekly,
+                            value: _remindDaily,
+                            onChanged: _isUpdating ? null : _setRemindDaily,
                             title: Text(
-                              'Remind me weekly to check plants',
+                              'Remind me daily to check plants',
                               style: TextStyle(fontSize: 14 * uiScale),
                             ),
                           ),

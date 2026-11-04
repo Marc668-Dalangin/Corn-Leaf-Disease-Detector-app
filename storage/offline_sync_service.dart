@@ -31,11 +31,11 @@ class OfflineSyncService {
   OfflineSyncService._();
 
   static final OfflineSyncService instance = OfflineSyncService._();
+  static const int _fullHistoryPageSize = 500;
 
   Future<SyncReport>? _pendingSyncFuture;
   bool _isHistorySyncing = false;
   bool _hasStarted = false;
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _historySubscription;
 
   Future<SyncReport> syncPending() => syncPendingRecords();
 
@@ -139,6 +139,10 @@ class OfflineSyncService {
               'firestoreCollection': 'detections',
               'diseaseName': record.diseaseName,
               'confidence': record.confidence,
+              if (record.secondaryDiseaseName != null)
+                'secondaryDiseaseName': record.secondaryDiseaseName,
+              if (record.secondaryConfidence != null)
+                'secondaryConfidence': record.secondaryConfidence,
               'timestamp': FieldValue.serverTimestamp(),
               'localDetectedAt': Timestamp.fromDate(detectedAt),
               'detectedAt': FieldValue.serverTimestamp(),
@@ -312,10 +316,8 @@ class OfflineSyncService {
     _hasStarted = true;
 
     FirebaseAuth.instance.authStateChanges().listen((user) {
-      unawaited(_listenToRemoteHistoryChanges());
       if (user != null) {
         unawaited(_syncWithLogging());
-        unawaited(_syncHistoryWithLogging());
       }
     });
     var wasOnline = false;
@@ -362,10 +364,8 @@ class OfflineSyncService {
         );
       },
     );
-    await _listenToRemoteHistoryChanges();
     if (FirebaseAuth.instance.currentUser != null) {
       unawaited(_syncWithLogging());
-      unawaited(_syncHistoryWithLogging());
     }
   }
 
@@ -375,18 +375,6 @@ class OfflineSyncService {
     } catch (error, stackTrace) {
       developer.log(
         'Automatic detection sync failed',
-        error: error,
-        stackTrace: stackTrace,
-      );
-    }
-  }
-
-  Future<void> _syncHistoryWithLogging() async {
-    try {
-      await syncUserHistory();
-    } catch (error, stackTrace) {
-      developer.log(
-        'Automatic history recovery failed',
         error: error,
         stackTrace: stackTrace,
       );
@@ -523,36 +511,21 @@ class OfflineSyncService {
     if (user == null || user.uid.isEmpty) return false;
 
     try {
-      if (!await hasInternetAccess()) return false;
+      final connectivityResult = await Connectivity().checkConnectivity();
+      if (!_hasNetworkConnection(connectivityResult)) return false;
 
-      for (final collection in <String>['detections', 'detection_history']) {
-        DocumentSnapshot<Map<String, dynamic>>? cursor;
-        while (true) {
-          final snapshot =
-              await DetectionHistoryFirestoreService.instance.fetchHistory(
-            uid: user.uid,
-            includeLegacy: collection == 'detection_history',
-            limit: OfflineAnalysisStorage.historyPageSize,
-            startAfterDocument: cursor,
-          );
-          await OfflineAnalysisStorage.instance.applyRemoteHistoryUpdates(
-            uid: user.uid,
-            documents: snapshot.docs
-                .map(
-                  (document) => RemoteHistoryDocument(
-                    docId: document.id,
-                    data: document.data(),
-                    firestoreCollection: collection,
-                  ),
-                )
-                .toList(growable: false),
-          );
-          if (snapshot.docs.length < OfflineAnalysisStorage.historyPageSize) {
-            break;
-          }
-          cursor = snapshot.docs.last;
-        }
-      }
+      final collectionDocuments = await Future.wait(
+        <Future<List<RemoteHistoryDocument>>>[
+          _fetchAllHistoryDocuments(user.uid, 'detections'),
+          _fetchAllHistoryDocuments(user.uid, 'detection_history'),
+        ],
+      );
+      await OfflineAnalysisStorage.instance.applyRemoteHistoryUpdates(
+        uid: user.uid,
+        documents: collectionDocuments
+            .expand((documents) => documents)
+            .toList(growable: false),
+      );
       return true;
     } catch (error, stackTrace) {
       developer.log(
@@ -566,58 +539,34 @@ class OfflineSyncService {
     }
   }
 
-  Future<void> _listenToRemoteHistoryChanges() async {
-    await _historySubscription?.cancel();
-    _historySubscription = null;
-    if (GuestSessionService.instance.isGuest) return;
-
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.uid.isEmpty) return;
-
-    var updateQueue = Future<void>.value();
-    _historySubscription = DetectionHistoryFirestoreService.instance
-        .watchHistory(uid: user.uid)
-        .listen((snapshot) {
-      updateQueue = updateQueue.then((_) async {
-        if (GuestSessionService.instance.isGuest ||
-            FirebaseAuth.instance.currentUser?.uid != user.uid) {
-          return;
-        }
-        for (final change in snapshot.docChanges) {
-          final doc = change.doc;
-          if (change.type == DocumentChangeType.removed) {
-            if (!snapshot.metadata.isFromCache) {
-              await OfflineAnalysisStorage.instance.deleteByFirestoreDocId(
-                uid: user.uid,
-                docId: doc.id,
-                firestoreCollection: 'detections',
-              );
-            }
-            continue;
-          }
-          final data = doc.data();
-          if (data == null) continue;
-          await _applyRemoteHistoryDocument(
-            uid: user.uid,
-            docId: doc.id,
-            data: data,
-            firestoreCollection: 'detections',
-          );
-        }
-      }).catchError((Object error, StackTrace stackTrace) {
-        developer.log(
-          'Failed to apply Firestore detection history updates',
-          error: error,
-          stackTrace: stackTrace,
-        );
-      });
-    }, onError: (Object error, StackTrace stackTrace) {
-      developer.log(
-        'Failed to receive Firestore detection history updates',
-        error: error,
-        stackTrace: stackTrace,
+  Future<List<RemoteHistoryDocument>> _fetchAllHistoryDocuments(
+    String uid,
+    String collection,
+  ) async {
+    final documents = <RemoteHistoryDocument>[];
+    DocumentSnapshot<Map<String, dynamic>>? cursor;
+    while (true) {
+      final snapshot =
+          await DetectionHistoryFirestoreService.instance.fetchHistory(
+        uid: uid,
+        includeLegacy: collection == 'detection_history',
+        source: Source.server,
+        limit: _fullHistoryPageSize,
+        startAfterDocument: cursor,
       );
-    });
+      documents.addAll(
+        snapshot.docs.map(
+          (document) => RemoteHistoryDocument(
+            docId: document.id,
+            data: document.data(),
+            firestoreCollection: collection,
+          ),
+        ),
+      );
+      if (snapshot.docs.length < _fullHistoryPageSize) break;
+      cursor = snapshot.docs.last;
+    }
+    return documents;
   }
 
   Future<void> moveRecordsToTrash(List<int> ids) async {

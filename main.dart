@@ -14,6 +14,7 @@ import 'storage/app_settings_storage.dart';
 import 'widgets/app_loading_overlay.dart';
 import 'storage/offline_sync_service.dart';
 import 'services/guest_session_service.dart';
+import 'services/daily_reminder_notification_service.dart';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'debug/run_inference_debug.dart';
@@ -49,6 +50,20 @@ void main() async {
   runInferenceDebug();
 
   runApp(const App());
+  unawaited(_initializeDailyReminder());
+}
+
+Future<void> _initializeDailyReminder() async {
+  final notificationService = DailyReminderNotificationService.instance;
+  if (!notificationService.isSupported) return;
+
+  try {
+    await notificationService.initialize();
+    final enabled = await AppSettingsStorage.instance.getDailyReminder();
+    await notificationService.setDailyReminderEnabled(enabled);
+  } catch (error, stackTrace) {
+    debugPrint('Daily reminder initialization failed: $error\n$stackTrace');
+  }
 }
 
 class App extends StatefulWidget {

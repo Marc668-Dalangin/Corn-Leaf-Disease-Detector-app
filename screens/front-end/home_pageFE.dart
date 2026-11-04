@@ -24,8 +24,10 @@ import '../../storage/offline_analysis_storage.dart';
 import '../../storage/offline_image_store.dart';
 import '../../storage/offline_sync_service.dart';
 import '../../services/analysis_result_view_model.dart';
+import '../../services/detection_annotation_service.dart';
 import '../../services/detection_image_upload_service.dart';
 import '../../services/guest_session_service.dart';
+import '../../services/object_detector.dart';
 import '../../services/yolo_detector.dart';
 import '../../data/disease_data.dart';
 
@@ -108,6 +110,32 @@ class _HomePageFEState extends State<HomePageFE> {
           ? AnalysisResultViewModel.resolveDisplayName(result)
           : 'Not Corn Leaf';
       final double confidence = result?.confidence ?? 0.0;
+      ObjectDetectionResult? objectDetectionResult;
+      File? annotatedImageFile;
+      String? objectDetectionError;
+      String? annotationError;
+      try {
+        objectDetectionResult =
+            await ObjectDetector.instance.detect(selectedImageFile);
+        final renderedImage =
+            await DetectionAnnotationService.instance.createAnnotatedImage(
+          sourceImage: selectedImageFile,
+          detections: objectDetectionResult.detections,
+          classificationLabel: predicted,
+          classificationConfidence: result?.topLabelConfidence,
+        );
+        if (renderedImage.path != selectedImageFile.path) {
+          annotatedImageFile = renderedImage;
+        }
+      } catch (error, stackTrace) {
+        debugPrint('[HomePageFE] Detection annotation failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+        if (objectDetectionResult == null) {
+          objectDetectionError = error.toString();
+        } else {
+          annotationError = error.toString();
+        }
+      }
 
       stopwatch.stop();
       final elapsed = stopwatch.elapsed;
@@ -127,13 +155,31 @@ class _HomePageFEState extends State<HomePageFE> {
 
       Future<void>? saveFuture;
       Future<void> saveOnce() => saveFuture ??= _saveAnalysisResultToJson(
-            selectedImageFile,
+            annotatedImageFile ?? selectedImageFile,
             predicted,
             confidence,
+            secondaryDiseaseName: result?.secondaryResult == null
+                ? null
+                : YoloDetector.singleModelLabelToDisplayName(
+                    result!.secondaryResult!.label,
+                  ),
+            secondaryConfidence: result?.secondaryResult?.confidence,
           );
       final isGuest = GuestSessionService.instance.isGuest;
       if (isAccepted && !isGuest) {
-        unawaited(saveOnce());
+        if (objectDetectionResult?.detections.isNotEmpty == true &&
+            annotatedImageFile == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Result was not saved because its detected boxes could not '
+                'be embedded in the image: ${annotationError ?? 'unknown error'}',
+              ),
+            ),
+          );
+        } else {
+          unawaited(saveOnce());
+        }
       }
 
       if (mounted) {
@@ -143,6 +189,10 @@ class _HomePageFEState extends State<HomePageFE> {
               imageFile: selectedImageFile,
               analysisResult: result,
               diseaseName: predicted,
+              objectDetectionResult: objectDetectionResult,
+              objectDetectionError: objectDetectionError,
+              annotationError: annotationError,
+              annotatedImageFile: annotatedImageFile,
               onAnalyzedAnotherImage: _resetToHome,
               onBackToHome: _resetToHome,
               allowSaving: !isGuest,
@@ -182,6 +232,10 @@ class _HomePageFEState extends State<HomePageFE> {
     File imageFile,
     String diseaseName,
     double confidence,
+    {
+    String? secondaryDiseaseName,
+    double? secondaryConfidence,
+  }
   ) async {
     if (GuestSessionService.instance.isGuest) return;
 
@@ -211,6 +265,8 @@ class _HomePageFEState extends State<HomePageFE> {
         uid: uid,
         diseaseName: diseaseName,
         confidence: confidence,
+        secondaryDiseaseName: secondaryDiseaseName,
+        secondaryConfidence: secondaryConfidence,
         localImagePath: localImagePath,
         symptoms: diseaseDetails.symptoms,
         recommendations: diseaseDetails.management,
@@ -237,8 +293,8 @@ class _HomePageFEState extends State<HomePageFE> {
           SnackBar(
             content: Text(
               isOnline
-                  ? 'Result saved on this device. Cloud sync is running in the background.'
-                  : 'Result saved locally on this device. Will sync to cloud when internet is available.',
+                  ? 'Saved to phone. Syncing online...'
+                  : 'Saved offline. Will upload when online.',
             ),
           ),
         );

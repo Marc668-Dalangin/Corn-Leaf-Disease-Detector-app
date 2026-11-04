@@ -76,6 +76,10 @@ class DetectionHistoryFirestoreService {
       'firestoreCollection': 'detections',
       'diseaseName': record.diseaseName,
       'confidence': record.confidence,
+      if (record.secondaryDiseaseName != null)
+        'secondaryDiseaseName': record.secondaryDiseaseName,
+      if (record.secondaryConfidence != null)
+        'secondaryConfidence': record.secondaryConfidence,
       'timestamp': Timestamp.fromDate(localDetectedAt),
       'symptoms': record.symptoms,
       'recommendations': record.recommendations,

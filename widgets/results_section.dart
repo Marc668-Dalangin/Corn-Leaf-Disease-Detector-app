@@ -9,7 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/detection_image_upload_service.dart';
 import '../services/analysis_result_view_model.dart';
-import '../services/guest_session_service.dart';
 import '../screens/analysis_description_page.dart';
 import '../storage/offline_analysis_storage.dart';
 import '../storage/offline_analysis_storage_model.dart';
@@ -32,28 +31,25 @@ class ResultsSectionState extends State<ResultsSection> {
   DateTime? _expandedHistoryDate;
   DateTime? _selectionDate;
   bool _isLoadingResults = true;
-  bool _isRecoveringCloudHistory = false;
   String? _resultsLoadError;
-  String? _cloudHistoryError;
   StreamSubscription<void>? _storageSubscription;
   StreamSubscription<User?>? _authSubscription;
   int _refreshGeneration = 0;
-  String? _cloudSyncStartedForUid;
   bool _isResolvingUser = true;
   bool _hasMoreResults = true;
   bool _isLoadingAllResults = false;
-  bool _isSyncingCloudHistory = false;
+  bool _isMovingToTrash = false;
 
   @override
   void initState() {
     super.initState();
-    _refreshResults(syncCloud: true);
-    _authSubscription = _auth.authStateChanges().listen((user) {
-      _refreshResults(force: true, syncCloud: user != null);
+    _refreshResults();
+    _authSubscription = _auth.authStateChanges().listen((_) {
+      _refreshResults(force: true);
     });
     _storageSubscription = OfflineAnalysisStorage.instance.changes.listen((_) {
       if (!mounted) return;
-      if (_isSyncingCloudHistory || _isLoadingAllResults) return;
+      if (_isLoadingAllResults) return;
       _refreshResults(force: true);
     });
   }
@@ -84,14 +80,6 @@ class ResultsSectionState extends State<ResultsSection> {
   Future<bool> _loadAllResults() async {
     final uid = _currentUid;
     if (uid == null || _isLoadingAllResults || _isLoadingResults) {
-      return false;
-    }
-    if (_isSyncingCloudHistory) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Cloud history is syncing. Try again in a moment.'),
-        ),
-      );
       return false;
     }
 
@@ -182,7 +170,6 @@ class ResultsSectionState extends State<ResultsSection> {
 
   Future<void> _refreshResults({
     bool force = false,
-    bool syncCloud = false,
   }) async {
     final generation = ++_refreshGeneration;
     final uid = await _resolveUserId();
@@ -220,8 +207,6 @@ class ResultsSectionState extends State<ResultsSection> {
       _isLoadingAllResults = false;
       if (hasChangedUser) {
         _resultsLoadError = null;
-        _cloudHistoryError = null;
-        _isRecoveringCloudHistory = false;
       }
       _currentUid = uid;
       _isResolvingUser = false;
@@ -241,52 +226,17 @@ class ResultsSectionState extends State<ResultsSection> {
         _isLoadingResults = false;
         _resultsLoadError = null;
       });
-      if (syncCloud &&
-          !GuestSessionService.instance.isGuest &&
-          _cloudSyncStartedForUid != uid) {
-        _cloudSyncStartedForUid = uid;
-        if (uniqueResults.isEmpty) {
-          if (!mounted) return;
-          setState(() => _isRecoveringCloudHistory = true);
-        }
-        unawaited(_syncCloudHistoryInBackground(uid));
-      }
     } catch (error) {
       if (!mounted || generation != _refreshGeneration) return;
       developer.log(
-        '[HISTORY ERROR] Local history read failed; retrying cloud sync',
+        'Failed to load local detection history',
         error: error,
       );
-      try {
-        await OfflineSyncService.instance.fetchUserHistoryFromCloud();
-        final localResults = await _loadLocalResultsForUser(
-          uid,
-          limit: loadLimit,
-        );
-        if (!mounted || generation != _refreshGeneration) return;
-        setState(() {
-          _currentUid = uid;
-          _results = localResults;
-          _hasMoreResults = loadLimit != null;
-          _isLoadingAllResults = false;
-          _isLoadingResults = false;
-          _isResolvingUser = false;
-          _resultsLoadError = null;
-        });
-        return;
-      } catch (syncError, stackTrace) {
-        developer.log(
-          '[HISTORY ERROR] Cloud fetch failed: $syncError',
-          error: syncError,
-          stackTrace: stackTrace,
-        );
-      }
-      if (!mounted || generation != _refreshGeneration) return;
       setState(() {
         _currentUid = uid;
         _isLoadingResults = false;
         _isResolvingUser = false;
-        _resultsLoadError = null;
+        _resultsLoadError = 'Unable to load history: $error';
       });
     }
   }
@@ -295,39 +245,8 @@ class ResultsSectionState extends State<ResultsSection> {
     if (!mounted) return;
     setState(() {
       _resultsLoadError = null;
-      _cloudHistoryError = null;
     });
     await _refreshResults(force: true);
-    if (!mounted) return;
-
-    final uid = _currentUid;
-    if (uid == null || GuestSessionService.instance.isGuest) return;
-    unawaited(_syncCloudHistoryInBackground(uid));
-  }
-
-  Future<void> _syncCloudHistoryInBackground(String uid) async {
-    if (_isSyncingCloudHistory) return;
-    _isSyncingCloudHistory = true;
-    try {
-      await OfflineSyncService.instance.fetchUserHistoryFromCloud();
-    } catch (error, stackTrace) {
-      developer.log(
-        'Background history recovery failed',
-        error: error,
-        stackTrace: stackTrace,
-      );
-    } finally {
-      _isSyncingCloudHistory = false;
-      if (mounted && FirebaseAuth.instance.currentUser?.uid == uid) {
-        await _refreshResults(force: true);
-        if (mounted && FirebaseAuth.instance.currentUser?.uid == uid) {
-          setState(() {
-            _isRecoveringCloudHistory = false;
-            _cloudHistoryError = null;
-          });
-        }
-      }
-    }
   }
 
   Widget _buildEmptyHistoryList(
@@ -374,8 +293,7 @@ class ResultsSectionState extends State<ResultsSection> {
     final colorScheme = Theme.of(context).colorScheme;
     final localResults = _results;
 
-    if ((_isLoadingResults || _isRecoveringCloudHistory) &&
-        localResults.isEmpty) {
+    if (_isLoadingResults && localResults.isEmpty) {
       return AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),
         child: ListView.builder(
@@ -392,7 +310,7 @@ class ResultsSectionState extends State<ResultsSection> {
       return AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),
         child: _buildEmptyHistoryList(
-          _resultsLoadError ?? _cloudHistoryError ?? 'No history records yet',
+          _resultsLoadError ?? 'No history records yet',
           key: const ValueKey<String>('history-empty'),
           style: TextStyle(
             color: colorScheme.onSurfaceVariant,
@@ -571,32 +489,33 @@ class ResultsSectionState extends State<ResultsSection> {
   }
 
   Future<void> _confirmAndMoveToTrash(List<int> ids) async {
-    if (ids.isEmpty) return;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Move to Trash'),
-        content: Text(
-          ids.length == 1
-              ? 'Move this result to Trash?'
-              : 'Move ${ids.length} selected results to Trash?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Move to Trash'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    if (ids.isEmpty || _isMovingToTrash) return;
+    setState(() => _isMovingToTrash = true);
 
     try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Move to Trash'),
+          content: Text(
+            ids.length == 1
+                ? 'Move this result to Trash?'
+                : 'Move ${ids.length} selected results to Trash?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Move to Trash'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+
       await runWithBulkLoadingDialog<void>(
         context: context,
         message: ids.length == 1
@@ -624,6 +543,8 @@ class ResultsSectionState extends State<ResultsSection> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to move results to Trash: $error')),
       );
+    } finally {
+      if (mounted) setState(() => _isMovingToTrash = false);
     }
   }
 
@@ -686,6 +607,8 @@ class ResultsSectionState extends State<ResultsSection> {
                   ),
                   syncStatus: item.syncStatus,
                   primaryConfidence: item.confidence,
+                  secondaryDiseaseName: item.secondaryDiseaseName,
+                  secondaryConfidence: item.secondaryConfidence,
                 ),
               ),
             );
@@ -728,6 +651,16 @@ class ResultsSectionState extends State<ResultsSection> {
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
+                if (item.secondaryDiseaseName != null)
+                  Text(
+                    'Secondary: '
+                    '${AnalysisResultViewModel.formatDiseaseName(item.secondaryDiseaseName!)}'
+                    '${item.secondaryConfidence == null ? '' : ' — ${(item.secondaryConfidence! * 100).round()}%'}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.secondary,
+                    ),
+                  ),
                 if (!_hasLocalImage(item) &&
                     (item.imageBase64 == null || item.imageBase64!.isEmpty) &&
                     !DetectionImageUploadService.isValidHttpsDownloadUrl(
@@ -746,7 +679,9 @@ class ResultsSectionState extends State<ResultsSection> {
               _buildSyncStatusIndicator(item),
               IconButton(
                 tooltip: 'Move result to Trash',
-                onPressed: () => _confirmAndMoveToTrash([item.id]),
+                onPressed: _isMovingToTrash
+                    ? null
+                    : () => _confirmAndMoveToTrash([item.id]),
                 icon: const Icon(
                   Icons.delete_outline,
                   color: Colors.red,
@@ -767,6 +702,7 @@ class ResultsSectionState extends State<ResultsSection> {
       imageBase64: record.imageBase64,
       syncStatus: record.syncStatus,
       height: 50,
+      fit: BoxFit.contain,
       cacheWidth: 150,
       cacheHeight: 150,
       loadingIndicatorSize: 20,
@@ -981,7 +917,7 @@ class _SyncStatusIndicatorState extends State<_SyncStatusIndicator> {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           const SnackBar(
             content: Text(
-              'Database Verified: Image uploaded and saved to Firestore!',
+              'Saved online successfully!',
             ),
           ),
         );

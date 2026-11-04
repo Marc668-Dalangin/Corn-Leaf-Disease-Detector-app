@@ -6,15 +6,22 @@ import 'package:prototype/data/disease_data.dart';
 import '../home_page.dart';
 import '../pdf_viewer_page.dart';
 import '../../services/analysis_result_view_model.dart';
+import '../../services/detection_annotation_service.dart';
+import '../../services/object_detector.dart';
 import '../../services/pdf_service.dart';
 import '../../services/yolo_detector.dart';
 import '../../widgets/app_loading_overlay.dart';
 import '../../widgets/disease_details_table.dart';
+import '../../widgets/object_detection_overlay.dart';
 
 class AnalysisResultPageFE extends StatefulWidget {
   final File imageFile;
   final ImageAnalysisResult? analysisResult;
   final String diseaseName;
+  final ObjectDetectionResult? objectDetectionResult;
+  final String? objectDetectionError;
+  final String? annotationError;
+  final File? annotatedImageFile;
   final VoidCallback onAnalyzedAnotherImage;
   final VoidCallback onBackToHome;
   final bool allowSaving;
@@ -24,6 +31,10 @@ class AnalysisResultPageFE extends StatefulWidget {
     required this.imageFile,
     this.analysisResult,
     required this.diseaseName,
+    this.objectDetectionResult,
+    this.objectDetectionError,
+    this.annotationError,
+    this.annotatedImageFile,
     required this.onAnalyzedAnotherImage,
     required this.onBackToHome,
     this.allowSaving = true,
@@ -40,12 +51,69 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
   String _confidenceText = '';
   String _rawDiagnosis = '';
   String _diseaseDetailsName = '';
+  String? _secondaryDiagnosis;
+  String? _secondaryConfidenceText;
   double? _topConfidence;
+  ObjectDetectionResult? _objectDetectionResult;
+  String? _objectDetectionError;
+  String? _annotationError;
+  File? _annotatedImageFile;
+  bool _isDetectingObjects = false;
+  Future<void> _objectDetectionTask = Future<void>.value();
 
   @override
   void initState() {
     super.initState();
     _applyAnalysisResult();
+    _objectDetectionResult = widget.objectDetectionResult;
+    _objectDetectionError = widget.objectDetectionError;
+    _annotationError = widget.annotationError;
+    _annotatedImageFile = widget.annotatedImageFile;
+    if (_objectDetectionResult == null && _objectDetectionError == null) {
+      _isDetectingObjects = true;
+      _objectDetectionTask = _detectObjects();
+    }
+  }
+
+  Future<void> _detectObjects() async {
+    final ObjectDetectionResult result;
+    try {
+      result = await ObjectDetector.instance.detect(widget.imageFile);
+    } catch (error, stackTrace) {
+      debugPrint('[AnalysisResultPage] Object detection failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (!mounted) return;
+      setState(() {
+        _objectDetectionError = error.toString();
+        _isDetectingObjects = false;
+      });
+      return;
+    }
+
+    File? annotatedImageFile;
+    String? annotationError;
+    if (result.detections.isNotEmpty) {
+      try {
+        annotatedImageFile =
+            await DetectionAnnotationService.instance.createAnnotatedImage(
+          sourceImage: widget.imageFile,
+          detections: result.detections,
+          classificationLabel: _primaryDiagnosis,
+          classificationConfidence: _topConfidence,
+        );
+      } catch (error, stackTrace) {
+        annotationError = error.toString();
+        debugPrint('[AnalysisResultPage] Image annotation failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _objectDetectionResult = result;
+      _annotatedImageFile = annotatedImageFile;
+      _annotationError = annotationError;
+      _isDetectingObjects = false;
+    });
   }
 
   void _applyAnalysisResult() {
@@ -61,6 +129,14 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     _primaryDiagnosis = diseaseName;
     _diseaseDetailsName = DiseaseData.forName(diseaseName).name;
     _topConfidence = confidence;
+    final secondary = result?.secondaryResult;
+    _secondaryDiagnosis = secondary == null
+        ? null
+        : YoloDetector.singleModelLabelToDisplayName(secondary.label) ??
+            secondary.label;
+    _secondaryConfidenceText = secondary == null
+        ? null
+        : '${(secondary.confidence * 100).toStringAsFixed(1)}%';
     _confidenceText = confidence == null
         ? 'Unavailable'
         : '${(confidence * 100).toStringAsFixed(1)}%';
@@ -73,6 +149,56 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
 
     if (!isTablet) return 1.0;
     return isLandscape ? 0.88 : 0.92;
+  }
+
+  Widget _buildObjectDetectionStatus(double uiScale) {
+    final result = _objectDetectionResult;
+    final String message;
+    final Color color;
+    if (_isDetectingObjects) {
+      message = 'Finding objects in image...';
+      color = Colors.black54;
+    } else if (_objectDetectionError != null) {
+      message = 'Object detection could not run: $_objectDetectionError';
+      color = Colors.red.shade700;
+    } else if (_annotationError != null) {
+      message = 'Could not create the labeled image: $_annotationError';
+      color = Colors.red.shade700;
+    } else if (result == null || result.detections.isEmpty) {
+      message = 'No objects detected above 25% confidence.';
+      color = Colors.black54;
+    } else {
+      final count = result.detections.length;
+      message = 'Detected $count ${count == 1 ? 'object' : 'objects'}.';
+      color = Colors.black54;
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(top: 6 * uiScale),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (_isDetectingObjects) ...[
+            SizedBox(
+              width: 14 * uiScale,
+              height: 14 * uiScale,
+              child: const CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 8 * uiScale),
+          ],
+          Flexible(
+            child: Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: color,
+                fontSize: 12 * uiScale,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -135,12 +261,27 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                       child: SizedBox(
                         width: double.infinity,
                         height: imageHeight,
-                        child: Image.file(
-                          widget.imageFile,
-                          fit: BoxFit.contain,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.file(
+                              widget.imageFile,
+                              fit: BoxFit.contain,
+                            ),
+                            if (_objectDetectionResult != null)
+                              ObjectDetectionOverlay(
+                                imageWidth: _objectDetectionResult!.imageWidth,
+                                imageHeight:
+                                    _objectDetectionResult!.imageHeight,
+                                detections: _objectDetectionResult!.detections,
+                                classificationLabel: _primaryDiagnosis,
+                                classificationConfidence: _topConfidence,
+                              ),
+                          ],
                         ),
                       ),
                     ),
+                    _buildObjectDetectionStatus(uiScale),
                     SizedBox(height: 16 * uiScale),
                     _buildResultSummaryCard(
                       uiScale: uiScale,
@@ -295,6 +436,35 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
                 ),
               ),
             ),
+            if (_secondaryDiagnosis != null) ...[
+              SizedBox(height: 18 * uiScale),
+              Text(
+                'Secondary Diagnosis',
+                style: TextStyle(
+                  fontSize: 12 * uiScale,
+                  fontWeight: FontWeight.w700,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              SizedBox(height: 6 * uiScale),
+              Text(
+                _secondaryDiagnosis!,
+                style: TextStyle(
+                  fontSize: 18 * uiScale,
+                  fontWeight: FontWeight.w800,
+                  color: colorScheme.secondary,
+                ),
+              ),
+              SizedBox(height: 6 * uiScale),
+              Text(
+                'Confidence ${_secondaryConfidenceText ?? 'Unavailable'}',
+                style: TextStyle(
+                  fontSize: 13 * uiScale,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -341,51 +511,8 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
   }
 
   String _getDiseaseDescription(String name) {
-    // Normalize similar to other description provider to match various label formats.
-    String normalize(String s) {
-      var v = s.toLowerCase();
-      v = v.replaceAll('-', ' ').replaceAll('_', ' ');
-      v = v.replaceAll(RegExp(r'[^a-z0-9\s]'), '');
-      v = v.replaceAll(RegExp(r'\s+'), ' ').trim();
-      return v;
-    }
-
-    final normalized = normalize(name);
-
-    if (normalized.contains('leaf blight')) {
-      return DiseaseData.formattedDescription(name);
-    }
-
-    if (normalized.contains('gray leaf spot') ||
-        normalized.contains('corn gray leaf') ||
-        normalized.contains('gray leaf')) {
-      return '''Gray Leaf Spot:\n\nCharacteristic Symptoms:\n- Lesions begin as small, necrotic spot with or without chlorotic halo.\n- Elongated necrotic spots may grow parallel to the veins giving a rectangular appearance with straight edges.\n\nConditions for Disease Development:\n- The disease is favoured by warm temperature and high humidity.\n- Extended leaf wetness favours leaf infection.\n\nManagement and Control:\n- Use of resistant varieties, if available.\n- Crop rotate with non-host crops to reduce corn residues and disease inoculum.\n- Bury plant residues below the surface to reduce primary infection levels.\n- Apply fungicides such as pyraclostrobin+dimetomorph (e.g. Cabrio®), propiconazole(e.g. Bumper®, Tranzole ®), tebuconazole(Folicur®).\n\nReferences\nGray Leaf Spot of Corn. Crop Focus. Pioneer Hybrid. 2010.\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
-    }
-
-    if (normalized.contains('common rust') || normalized.contains('rust')) {
-      return '''Common Rust:\n\nCharacteristic Symptoms:\n- Pustules of common rust are large, circular to elongated with brown or cinnamon brown color.\n\nConditions for Disease Development:\n- Rust is favored by moist, cool temperatures and high humidity.\n- Hot, dry conditions typically slow or stop disease development.\n- It is spread by the wind although leaf wetness is required for infection. Cool, moist conditions favour the disease.\n- The fungus can survive on brassica weeds, in crop debris or soil for several months, even in the absence of a host.\n\nManagement and Control:\n- Plant resistant varieties (if available).\n- Plow in old crops as soon as harvesting is completed and ensure all crop residue is decomposed before planting.\n- The disease is spread by windblown spores.\n- Apply fungicides such as difenoconazole (e.g. ScoreR, Montana®, PursueR, Bash®), azoxystrobin (e.g. Amistar®, Mirador, RobatoR), pyraclostrobin (e.g. Cabrio 25 ECR), chlorothalonil (e.g. Daconil®, Agronil®, Yoda®, Rover®, Yoda 500R, tebuconazole (e.g. Folicur 25 WPR, Orious®).\n\nReferences\nhttps://www.pioneer.com/home/site/ca/agronomy/crop-management/corn-insect-disease/common-rust-of-corn/\nThe CIMMYT Maize Program. 2003. Maize Diseases: A Guide for Field Identification. 4th edition. Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).''';
-    }
-
-    switch (name) {
-      case 'Northern Corn Leaf Blight':
-      case 'Corn Leaf Blight':
-        return DiseaseData.formattedDescription(name);
-      case 'Brown Spot':
-      case 'Brown Spot (Physoderma Brown Spot)':
-        return '''Brown Spot (Physoderma Brown Spot):\n\nCharacteristic Symptoms:\n- Small, round to oval yellow spots first appear on the leaves.\n- As the disease progresses, the spots become brown to dark brown and are often surrounded by a yellow halo.\n- Numerous spots may develop in narrow bands across the leaf blade, following the leaf veins.\n- Brown to black lesions may also develop on the leaf midrib, leaf sheath, and stalk.\n- Severe infections can reduce the green leaf area, affecting photosynthesis and plant vigor.\n\nConditions for Disease Development:\n- Warm temperatures ranging from 23°C to 30°C favor disease development.\n- Frequent rainfall, prolonged leaf wetness, and high humidity promote infection.\n- The pathogen survives in infected corn residues left in the field.\n- Spores are spread by splashing rain or irrigation water.\n- Fields with poor drainage or standing water are more susceptible to disease development.\n\nManagement and Control:\n- Plant resistant or tolerant corn varieties when available.\n- Rotate corn with non-host crops to reduce disease inoculum in the field.\n- Remove or properly manage infected crop residues after harvest.\n- Improve field drainage to minimize prolonged soil moisture and standing water.\n- Monitor fields regularly during the rainy season.\n- Apply recommended fungicides when disease pressure is high and according to local agricultural recommendations.\n\nReferences\nThe CIMMYT Maize Program. (2003). Maize Diseases: A Guide for Field Identification (4th ed.). Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).\nWise, K., & Mueller, D. (2011). Physoderma Brown Spot of Corn. Purdue Extension, BP-98-W.\nRobertson, A. E. (2023). Physoderma Brown Spot and Stalk Rot of Corn. Iowa State University Extension and Outreach.\nCagayan Valley Research Center, Department of Agriculture. (2018). Corn Production Technology Guide. Philippines.''';
-      case 'Downy Mildew':
-      case 'Downy Mildew (Philippine Downy Mildew)':
-        return '''Downy Mildew (Philippine Downy Mildew):\n\nCharacteristic Symptoms:\n- Young leaves develop pale yellow to light green stripes running parallel to the leaf veins.\n- A white, downy fungal-like growth may appear on the underside of infected leaves during cool, humid mornings.\n- Infected leaves become narrow, distorted, and chlorotic as the disease progresses.\n- Severely infected plants are stunted and may produce little or no ears.\n- Early infection can result in excessive tillering and poor plant development, leading to significant yield loss.\n\nConditions for Disease Development:\n- Warm temperatures of 25°C to 30°C combined with high humidity favor disease development.\n- Frequent rainfall, heavy dew, and prolonged leaf wetness promote infection.\n- The pathogen survives in infected plant debris and alternate host grasses.\n- Spores are spread by wind, rain splash, and infected planting materials.\n- Disease development is most severe when infection occurs during the early growth stages of the crop.\n\nManagement and Control:\n- Plant resistant or tolerant corn varieties whenever available.\n- Use certified, disease-free seeds.\n- Remove and destroy infected plants to reduce the spread of the disease.\n- Practice crop rotation with non-host crops.\n- Control grassy weeds that may serve as alternate hosts.\n- Avoid continuous corn planting in the same field.\n- Treat seeds with recommended systemic fungicides where permitted and follow local agricultural recommendations.\n\nReferences\nThe CIMMYT Maize Program. (2003). Maize Diseases: A Guide for Field Identification (4th ed.). Mexico, D.F.: International Maize and Wheat Improvement Center (CIMMYT).\nInternational Maize and Wheat Improvement Center (CIMMYT). Maize Doctor: Diagnosing Maize Problems in the Field.\nDepartment of Agriculture – Bureau of Plant Industry (Philippines). Corn Production Guide.\nCAB International (CABI). Peronosclerospora philippinensis (Philippine Downy Mildew) Datasheet.''';
-      case 'Corn Health':
-      case 'Healthy Corn Leaf':
-        return 'Healthy Corn Leaf: No disease was confidently detected by the local disease model. Continue monitoring and re-capture under better lighting if symptoms appear.';
-      case 'Not Corn Leaf':
-        return 'Not Corn Leaf: The uploaded image did not pass corn-leaf validation. Capture a clearer photo focused on a corn leaf.';
-      default:
-        return 'No description found for this disease.';
-    }
+    return DiseaseData.formattedDescription(name);
   }
-
   Future<void> _openPdfFile(String filePath) async {
     final file = File(filePath);
     if (!await file.exists()) {
@@ -442,6 +569,14 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
     });
 
     try {
+      await _objectDetectionTask;
+      if (_objectDetectionResult?.detections.isNotEmpty == true &&
+          _annotatedImageFile == null) {
+        throw StateError(
+          'Detected boxes could not be embedded in the image: '
+          '${_annotationError ?? 'unknown error'}',
+        );
+      }
       final description = _getDiseaseDescription(
         _rawDiagnosis.isNotEmpty ? _rawDiagnosis : _primaryDiagnosis,
       );
@@ -449,8 +584,10 @@ class _AnalysisResultPageFEState extends State<AnalysisResultPageFE> {
       final success = await PDFService.generateAndSavePDF(
         diseaseName: _primaryDiagnosis,
         diseaseDescription: description,
-        imagePath: widget.imageFile.path,
+        imagePath: _annotatedImageFile?.path ?? widget.imageFile.path,
         confidence: _topConfidence,
+        secondaryDiseaseName: _secondaryDiagnosis,
+        secondaryConfidence: widget.analysisResult?.secondaryResult?.confidence,
         isShortFormat: isShortFormat,
       );
 

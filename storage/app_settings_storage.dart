@@ -6,7 +6,7 @@ class AppSettingsStorage {
   static final AppSettingsStorage instance = AppSettingsStorage._();
 
   static const _keyTheme = 'theme_mode';
-  static const _keyRemindWeekly = 'remind_weekly';
+  static const _keyDailyReminder = 'remind_weekly';
 
   Future<String?> getThemeMode() async {
     final prefs = await SharedPreferences.getInstance();
@@ -18,13 +18,13 @@ class AppSettingsStorage {
     await prefs.setString(_keyTheme, mode);
   }
 
-  Future<bool> getRemindWeekly() async {
+  Future<bool> getDailyReminder() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyRemindWeekly) ?? true;
+    return prefs.getBool(_keyDailyReminder) ?? true;
   }
 
-  Future<void> setRemindWeekly(bool value) async {
+  Future<void> setDailyReminder(bool value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyRemindWeekly, value);
+    await prefs.setBool(_keyDailyReminder, value);
   }
 }

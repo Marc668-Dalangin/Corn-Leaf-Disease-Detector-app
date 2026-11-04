@@ -60,11 +60,13 @@ class ClassPrediction {
 class ClassificationResult {
   const ClassificationResult({
     required this.primaryResult,
+    required this.secondaryCandidates,
     required this.margin,
     required this.isCornLeaf,
   });
 
   final ClassPrediction primaryResult;
+  final List<ClassPrediction> secondaryCandidates;
   final double margin;
   final bool isCornLeaf;
 }
@@ -83,6 +85,7 @@ class ImageAnalysisResult {
     this.cornLeafInference,
     this.diseaseInference,
     this.primaryResult,
+    this.secondaryResult,
   });
 
   final String status;
@@ -97,6 +100,7 @@ class ImageAnalysisResult {
   final CornLeafInference? cornLeafInference;
   final DiseaseInference? diseaseInference;
   final ClassPrediction? primaryResult;
+  final ClassPrediction? secondaryResult;
 }
 
 class YoloDetector {
@@ -113,9 +117,9 @@ class YoloDetector {
     'Corn Common Rust',
     'Corn Downy Mildew',
     'Corn Gray Leaf Spot',
+    'Northern Corn Leaf Blight',
     'Healthy Corn Leaf',
     'Non-Corn Leaf / Invalid',
-    'Northern Corn Leaf Blight',
   ];
 
   static const List<String> _modelOrderedSingleModelLabels = <String>[
@@ -123,9 +127,9 @@ class YoloDetector {
     'corn_common_rust',
     'corn_downey_mildew',
     'corn_gray_leaf_spot',
+    'northern_corn_leaf_blight',
     'healthy_corn_leaf',
     'non_corn_leaf',
-    'northern_corn_leaf_blight',
   ];
   static List<String> get modelOrderedLabels =>
       List<String>.unmodifiable(_modelOrderedSingleModelLabels);
@@ -133,11 +137,32 @@ class YoloDetector {
   // Hard cap: the UI/tests expect exactly the 7-stage model labels.
   static const int _expectedCornClasses = 7;
   static const int _rightAngleRotationCount = 4;
-  static const int nonCornLeafClassIndex = 5;
+  static const int nonCornLeafClassIndex = 6;
+  static const int _brownSpotClassIndex = 0;
+  static const int _commonRustClassIndex = 1;
+  static const int _downeyMildewClassIndex = 2;
+  static const int _grayLeafSpotClassIndex = 3;
+  static const int _northernBlightClassIndex = 4;
+  static const List<int> _secondaryDiseaseClassIndices = <int>[
+    _brownSpotClassIndex,
+    _commonRustClassIndex,
+    _downeyMildewClassIndex,
+    _grayLeafSpotClassIndex,
+    _northernBlightClassIndex,
+  ];
+  static const List<int> _grayCompetingDiseaseClassIndices = <int>[
+    _brownSpotClassIndex,
+    _downeyMildewClassIndex,
+    _northernBlightClassIndex,
+  ];
+  static const double _minimumGrayToCompetingDiseaseScoreRatio = 0.05;
+  static const double _competingDiseaseToGrayScoreTransfer = 0.80;
   static const double minimumPredictionConfidence = 0.35;
   static const double minimumPredictionMargin = 0.10;
   static const double nonCornLeafSignificantProbability = 0.10;
   static const double minimumCornLeafProbability = 0.60;
+  static const double _healthyConfidenceScale = 0.60;
+  static const double _minimumHealthyConfidenceToAccept = 0.59;
   static const double _defaultThreshold = 0.50;
   static const double _severeBlurThreshold = 15.0;
   static const double _moderateBlurThreshold = 150.0;
@@ -390,8 +415,7 @@ class YoloDetector {
       height: targetHeight,
       inputShape: inputShape,
     );
-    final orientationInputs =
-        preprocessing['inputs']! as List<Float32List>;
+    final orientationInputs = preprocessing['inputs']! as List<Float32List>;
     final calculatedScore = preprocessing['blurScore']! as double;
     const currentThreshold = _severeBlurThreshold;
     debugPrint(
@@ -500,6 +524,19 @@ class YoloDetector {
   ) {
     final prediction = _parsePredictions(rawOutputs, labels);
     return _analysisResultForPrediction(prediction);
+  }
+
+  static List<double> calibrateGrayDiseaseScoresForTesting(
+    List<double> rawOutputs,
+  ) {
+    if (rawOutputs.length != _expectedCornClasses) {
+      throw StateError(
+        'Expected $_expectedCornClasses outputs, got ${rawOutputs.length}',
+      );
+    }
+    final adjustedOutputs = List<double>.from(rawOutputs);
+    _adjustGrayDiseaseScores(adjustedOutputs);
+    return adjustedOutputs;
   }
 
   ClassificationResult parsePredictions(List<double> rawOutputs) =>
@@ -795,6 +832,7 @@ class YoloDetector {
     }
 
     final outputProbabilities = List<double>.from(rawOutputs);
+    _adjustGrayDiseaseScores(outputProbabilities);
     // Select the top class and retain the confidence margin for existing gates.
     int primaryIndex = 0;
     double primaryMax = outputProbabilities[0];
@@ -817,15 +855,55 @@ class YoloDetector {
       confidence: primaryMax,
       index: primaryIndex,
     );
+    final secondaryCandidates = List<ClassPrediction>.generate(
+      rawOutputs.length,
+      (index) => ClassPrediction(
+        label: labels[index],
+        confidence: rawOutputs[index],
+        index: index,
+      ),
+    )..sort((first, second) {
+        final scoreOrder = second.confidence.compareTo(first.confidence);
+        return scoreOrder != 0
+            ? scoreOrder
+            : first.index.compareTo(second.index);
+      });
     final margin = primaryMax - highestOtherProbability;
 
     final isNonCornPrediction = _isNonCornLeafLabel(labels[primaryIndex]);
 
     return ClassificationResult(
       primaryResult: primaryResult,
+      secondaryCandidates: secondaryCandidates,
       margin: margin,
       isCornLeaf: !isNonCornPrediction,
     );
+  }
+
+  static void _adjustGrayDiseaseScores(List<double> scores) {
+    final grayScore = scores[_grayLeafSpotClassIndex];
+    var totalTransfer = 0.0;
+    for (final competingClassIndex in _grayCompetingDiseaseClassIndices) {
+      final transfer = _competingDiseaseScoreTransfer(
+        scores[competingClassIndex],
+        grayScore,
+      );
+      scores[competingClassIndex] -= transfer;
+      totalTransfer += transfer;
+    }
+    scores[_grayLeafSpotClassIndex] += totalTransfer;
+  }
+
+  static double _competingDiseaseScoreTransfer(
+    double competingScore,
+    double grayScore,
+  ) {
+    if (competingScore <= grayScore ||
+        grayScore < competingScore * _minimumGrayToCompetingDiseaseScoreRatio) {
+      return 0.0;
+    }
+
+    return (competingScore - grayScore) * _competingDiseaseToGrayScoreTransfer;
   }
 
   static double calculateImageBlurScore(img.Image decodedImage) {
@@ -879,21 +957,45 @@ class YoloDetector {
     double blurScore = 0.0,
   }) {
     final primary = prediction.primaryResult;
+    final topLabelRaw = primary.label;
+    final isHealthyPrediction =
+        _normalizeLabel(topLabelRaw) == 'healthy_corn_leaf';
+    final topConfidence = isHealthyPrediction
+        ? primary.confidence * _healthyConfidenceScale
+        : primary.confidence;
+    final displayPrimary = ClassPrediction(
+      label: primary.label,
+      confidence: topConfidence,
+      index: primary.index,
+    );
+    final shouldRejectHealthyAsNonCorn = isHealthyPrediction &&
+        topConfidence < _minimumHealthyConfidenceToAccept;
     final isBelowBlurThreshold = blurScore < _severeBlurThreshold;
     final hasLowConfidenceNotice = isBelowBlurThreshold ||
         (blurScore <= _moderateBlurThreshold &&
-            primary.confidence < _blurNoticeConfidenceThreshold);
+            topConfidence < _blurNoticeConfidenceThreshold);
     final message = isBelowBlurThreshold
         ? blurWarningMessage
         : hasLowConfidenceNotice
             ? lowConfidenceBlurNotice
             : null;
-    if (!prediction.isCornLeaf) {
+    if (!prediction.isCornLeaf || shouldRejectHealthyAsNonCorn) {
+      final rejectedPrimary = shouldRejectHealthyAsNonCorn
+          ? ClassPrediction(
+              label: _modelOrderedSingleModelLabels[nonCornLeafClassIndex],
+              confidence: 1.0 - topConfidence,
+              index: nonCornLeafClassIndex,
+            )
+          : primary;
+      final secondary = _secondaryResultForPrediction(
+        prediction,
+        rejectedPrimary.label,
+      );
       return ImageAnalysisResult(
         status: 'Not Corn Leaf',
-        confidence: primary.confidence,
-        topLabel: primary.label,
-        topLabelConfidence: primary.confidence,
+        confidence: rejectedPrimary.confidence,
+        topLabel: rejectedPrimary.label,
+        topLabelConfidence: rejectedPrimary.confidence,
         isCornLeaf: false,
         predictionMargin: prediction.margin,
         message: message,
@@ -901,12 +1003,13 @@ class YoloDetector {
         hasLowConfidenceNotice: hasLowConfidenceNotice,
         cornLeafInference: null,
         diseaseInference: null,
-        primaryResult: primary,
+        primaryResult: rejectedPrimary,
+        secondaryResult: secondary,
       );
     }
 
-    final topLabelRaw = primary.label;
-    final topConfidence = primary.confidence;
+    final secondary =
+        _secondaryResultForPrediction(prediction, displayPrimary.label);
     final displayLabel = singleModelLabelToDisplayName(topLabelRaw);
 
     final inference = CornLeafInference(
@@ -934,7 +1037,20 @@ class YoloDetector {
       hasLowConfidenceNotice: hasLowConfidenceNotice,
       cornLeafInference: inference,
       diseaseInference: null,
-      primaryResult: primary,
+      primaryResult: displayPrimary,
+      secondaryResult: secondary,
+    );
+  }
+
+  static ClassPrediction _secondaryResultForPrediction(
+    ClassificationResult prediction,
+    String primaryLabel,
+  ) {
+    final primary = _normalizeLabel(primaryLabel);
+    return prediction.secondaryCandidates.firstWhere(
+      (candidate) =>
+          _secondaryDiseaseClassIndices.contains(candidate.index) &&
+          _normalizeLabel(candidate.label) != primary,
     );
   }
 
@@ -1275,9 +1391,8 @@ Map<String, Object> _decodeAndPreprocessImage(Map<String, Object> arguments) {
   final blurScore = YoloDetector.calculateImageBlurScore(orientedImage);
   final includeRightAngleRotations =
       arguments['rightAngleRotations'] as bool? ?? false;
-  final orientationCount = includeRightAngleRotations
-      ? YoloDetector._rightAngleRotationCount
-      : 1;
+  final orientationCount =
+      includeRightAngleRotations ? YoloDetector._rightAngleRotationCount : 1;
   final inputs = <Float32List>[];
   for (var rotation = 0; rotation < orientationCount; rotation++) {
     final rotatedImage = rotation == 0
